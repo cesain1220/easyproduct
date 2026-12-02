@@ -7,6 +7,14 @@ let modoRegistro = false;
 
 document.getElementById('loginTab').addEventListener('click', () => cambiarModo(false));
 document.getElementById('registerTab').addEventListener('click', () => cambiarModo(true));
+document.getElementById('togglePassword').addEventListener('click', () => {
+    const button = document.getElementById('togglePassword');
+    const visible = passwordInput.type === 'password';
+    passwordInput.type = visible ? 'text' : 'password';
+    button.textContent = visible ? 'Ocultar' : 'Mostrar';
+    button.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    button.setAttribute('aria-pressed', String(visible));
+});
 
 function cambiarModo(registro) {
     modoRegistro = registro;

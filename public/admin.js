@@ -263,8 +263,9 @@ async function guardarProducto(event) {
         productModal.close();
         liberarImagenSeleccionada();
         await cargarDatosAdmin();
+        mostrarToast(id ? 'Producto actualizado correctamente.' : 'Producto creado correctamente.');
     } catch (error) {
-        alert(error.message);
+        mostrarToast(error.message, 'error');
     } finally {
         button.disabled = false;
         button.textContent = id ? 'Guardar cambios' : 'Guardar producto';
@@ -277,8 +278,9 @@ async function eliminarProducto(id) {
         const response = await adminFetch(`/api/productos/${id}`, { method: 'DELETE' });
         const data = await leerRespuesta(response);
         await cargarDatosAdmin();
+        mostrarToast('Producto eliminado correctamente.');
     } catch (error) {
-        alert(error.message);
+        mostrarToast(error.message, 'error');
     }
 }
 
@@ -329,10 +331,24 @@ async function actualizarEstadoPedido(id, estado) {
         });
         await leerRespuesta(response);
         await cargarDatosAdmin();
+        mostrarToast('Estado del pedido actualizado.');
     } catch (error) {
-        alert(error.message);
+        mostrarToast(error.message, 'error');
         await cargarDatosAdmin();
     }
+}
+
+function mostrarToast(message, type = 'success') {
+    const region = document.getElementById('toastRegion');
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    region.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('visible'));
+    window.setTimeout(() => {
+        toast.classList.remove('visible');
+        window.setTimeout(() => toast.remove(), 250);
+    }, 3200);
 }
 
 function actualizarEstiloEstados() {

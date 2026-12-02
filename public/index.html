@@ -4,35 +4,79 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EASYPRODUCT | Catálogo en Línea</title>
+    <meta name="theme-color" content="#f6f8fc">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <header>
-        <a href="index.html" class="logo">🛍️ EASYPRODUCT</a>
-        <nav>
+    <header class="store-header">
+        <a href="index.html" class="logo"><span class="logo-mark" aria-hidden="true">E</span> EASYPRODUCT</a>
+        <nav class="store-nav">
             <div class="auth-nav" id="authNav"></div>
-            <button class="btn-cart" onclick="toggleCart()">
-                🛒 Carrito <span class="badge" id="cart-count">0</span>
+            <button class="btn-cart" type="button" onclick="toggleCart()" aria-label="Abrir carrito" aria-expanded="false">
+                <span aria-hidden="true">🛒</span> Carrito <span class="badge" id="cart-count" aria-live="polite">0</span>
             </button>
         </nav>
     </header>
 
-    <main class="container">
-        <div class="filters">
-            <input type="text" id="searchInput" placeholder="Buscar productos por nombre o descripción..." oninput="filtrarProductos()">
-            <select id="categoryFilter" onchange="filtrarProductos()">
-                <option value="">Todas las categorías</option>
-            </select>
-        </div>
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <span class="hero-kicker"><span class="hero-kicker-dot"></span> Compra fácil, recibe rápido</span>
+                <h1>Lo que buscas,<br><span>más cerca de ti.</span></h1>
+                <p>Descubre productos seleccionados y haz tu pedido directo por WhatsApp. Sin complicaciones, con atención cercana.</p>
+                <a class="btn btn-primary hero-cta" href="#catalog">Explorar catálogo <span aria-hidden="true">↓</span></a>
+                <div class="hero-promises">
+                    <span><span aria-hidden="true">⚡</span> Envío rápido</span>
+                    <span><span aria-hidden="true">💬</span> Pedido por WhatsApp</span>
+                </div>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+                <div class="hero-art-orbit"></div>
+                <div class="hero-art-card hero-art-card-back">✦</div>
+                <div class="hero-art-card hero-art-card-front">
+                    <span class="hero-art-icon">🛍️</span>
+                    <span class="hero-art-label">Tu próxima<br>compra favorita</span>
+                    <span class="hero-art-spark">✳</span>
+                </div>
+                <span class="hero-float hero-float-one">Envío rápido <span>↗</span></span>
+                <span class="hero-float hero-float-two">Compra segura <span>✓</span></span>
+            </div>
+        </section>
 
-        <div class="grid" id="productGrid">
-            <!-- Productos dinámicos -->
-        </div>
+        <section class="catalog-section container" id="catalog">
+            <div class="catalog-heading">
+                <div>
+                    <p class="eyebrow">HECHO PARA TI</p>
+                    <h2>Explora nuestros productos</h2>
+                    <p class="catalog-subtitle">Encuentra eso que estabas buscando.</p>
+                </div>
+            </div>
+            <div class="filters">
+                <label class="store-search">
+                    <span class="search-icon" aria-hidden="true">⌕</span>
+                    <input type="search" id="searchInput" placeholder="¿Qué estás buscando?" aria-label="Buscar productos" oninput="filtrarProductos()">
+                    <button class="search-clear" id="clearSearchButton" type="button" onclick="limpiarBusqueda()" aria-label="Limpiar búsqueda" hidden>×</button>
+                </label>
+                <select id="categoryFilter" class="category-select sr-only" aria-hidden="true" tabindex="-1" onchange="filtrarProductos()">
+                    <option value="">Todas las categorías</option>
+                </select>
+            </div>
+            <div class="category-chips" id="categoryChips" role="group" aria-label="Categorías de productos"></div>
+            <div class="grid" id="productGrid" aria-live="polite" aria-busy="true">
+                <div class="product-skeleton"></div>
+                <div class="product-skeleton"></div>
+                <div class="product-skeleton"></div>
+                <div class="product-skeleton"></div>
+            </div>
+        </section>
     </main>
 
     <!-- Carrito Lateral -->
-    <div class="overlay" id="overlay" onclick="toggleCart()"></div>
-    <aside class="drawer" id="cartDrawer">
+    <div class="overlay" id="overlay" onclick="toggleCart()" aria-hidden="true"></div>
+    <aside class="drawer" id="cartDrawer" aria-label="Tu pedido" aria-modal="true" aria-hidden="true" role="dialog">
         <div class="drawer-header">
             <h2>Tu Pedido</h2>
             <button class="qty-btn" onclick="toggleCart()">✕</button>
@@ -41,20 +85,24 @@
         <div class="cart-items" id="cartItems"></div>
 
         <div class="drawer-footer">
-            <div style="display:flex; justify-content:space-between; font-size:1.2rem; font-weight:800; margin-bottom:0.5rem;">
+            <div class="cart-total-row">
                 <span>Total:</span>
                 <span id="cartTotal">$0.00</span>
             </div>
             <div class="checkout-form">
-                <input type="text" id="clienteNombre" placeholder="Tu nombre completo *" required>
-                <input type="tel" id="clienteTelefono" placeholder="Tu teléfono (opcional)">
-                <input type="text" id="clienteDireccion" placeholder="Dirección de entrega (opcional)">
+                <label for="clienteNombre">Nombre completo <span>*</span></label>
+                <input type="text" id="clienteNombre" placeholder="¿Cómo te llamas?" autocomplete="name" required>
+                <label for="clienteTelefono">Teléfono <span>(opcional)</span></label>
+                <input type="tel" id="clienteTelefono" placeholder="Tu número de contacto" autocomplete="tel">
+                <label for="clienteDireccion">Dirección <span>(opcional)</span></label>
+                <input type="text" id="clienteDireccion" placeholder="¿Dónde lo entregamos?" autocomplete="street-address">
             </div>
-            <button class="btn btn-whatsapp" onclick="enviarPedidoWhatsApp()">
+            <button class="btn btn-whatsapp" type="button" onclick="enviarPedidoWhatsApp()">
                 📲 Enviar Pedido por WhatsApp
             </button>
         </div>
     </aside>
+    <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <script src="app.js"></script>
 </body>
