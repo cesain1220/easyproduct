@@ -1,6 +1,6 @@
 let productos = [];
 let carrito = JSON.parse(localStorage.getItem('easyproduct_cart')) || [];
-let whatsappNumber = '50370000000';
+let whatsappNumber = '';
 
 document.addEventListener('DOMContentLoaded', async () => {
     actualizarNavegacion();

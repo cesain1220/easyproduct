@@ -24,13 +24,18 @@ cloudinary.config({
 // Multer en memoria
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Pool de conexión a MySQL Local
+const dbHost = process.env.DB_HOST;
+const dbPort = Number(process.env.DB_PORT) || 3306;
+const isRemoteDatabase = dbHost && dbHost !== 'localhost' && dbHost !== '127.0.0.1';
+
+// Pool de conexión a MySQL
 const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT || 3306,
+    host: dbHost,
+    port: dbPort,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
+    ...(isRemoteDatabase ? { ssl: { rejectUnauthorized: false } } : {}),
     waitForConnections: true,
     connectionLimit: 10
 });
@@ -145,7 +150,7 @@ app.get('/api/auth/me', authenticate, (req, res) => {
 
 // Obtener configuración pública (número de WhatsApp)
 app.get('/api/config', (req, res) => {
-    res.json({ whatsapp: process.env.WHATSAPP_NUMBER || '50370000000' });
+    res.json({ whatsapp: process.env.WHATSAPP_NUMBER || '' });
 });
 
 // Obtener categorías
