@@ -821,7 +821,7 @@ app.get('/api/pedidos', authenticate, requireAdmin, async (req, res) => {
         const [pedidos] = await pool.query(
             `SELECT p.*, u.nombre AS usuario_nombre
              FROM pedidos p LEFT JOIN usuarios u ON p.id_usuario = u.id_usuario
-             ORDER BY p.id_pedido DESC`
+            ORDER BY p.fecha_pedido DESC, p.id_pedido DESC`
         );
         const [detalles] = await pool.query(
             'SELECT * FROM detalle_pedidos ORDER BY id_pedido DESC'

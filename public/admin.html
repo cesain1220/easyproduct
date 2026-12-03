@@ -159,6 +159,16 @@
                         <h3>Pedidos recibidos</h3>
                         <p>Consulta el detalle y actualiza el estado de cada pedido.</p>
                     </div>
+                    <label class="category-filter">
+                        <span class="sr-only">Filtrar pedidos por estado</span>
+                        <select id="orderStatusFilter">
+                            <option value="todos">Todos los estados</option>
+                            <option value="pendiente">Pendiente</option>
+                            <option value="confirmado">Confirmado</option>
+                            <option value="entregado">Entregado</option>
+                            <option value="cancelado">Cancelado</option>
+                        </select>
+                    </label>
                 </div>
                 <div class="table-wrap">
                     <table class="admin-table orders-table">

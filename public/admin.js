@@ -38,6 +38,7 @@ document.getElementById('ordersTab').addEventListener('click', () => cambiarPest
 document.getElementById('reportsTab').addEventListener('click', () => cambiarPestana('reports'));
 document.getElementById('productSearch').addEventListener('input', renderTablaProductos);
 document.getElementById('categoryFilter').addEventListener('change', renderTablaProductos);
+document.getElementById('orderStatusFilter').addEventListener('change', renderTablaPedidos);
 document.getElementById('imagen').addEventListener('change', previsualizarImagen);
 document.getElementById('productForm').addEventListener('submit', guardarProducto);
 document.getElementById('categoryForm').addEventListener('submit', guardarCategoria);
@@ -265,7 +266,16 @@ function renderTablaPedidos() {
         return;
     }
 
-    tbody.innerHTML = listaPedidos.map(order => {
+    const estadoSeleccionado = document.getElementById('orderStatusFilter').value;
+    const pedidosVisibles = estadoSeleccionado === 'todos'
+        ? listaPedidos
+        : listaPedidos.filter(order => order.estado === estadoSeleccionado);
+    if (!pedidosVisibles.length) {
+        tbody.innerHTML = '<tr class="empty-row"><td class="table-empty" colspan="6">No hay pedidos con ese estado.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = pedidosVisibles.map(order => {
         const date = order.fecha_pedido ? new Date(order.fecha_pedido).toLocaleString('es', {
             dateStyle: 'medium',
             timeStyle: 'short'
