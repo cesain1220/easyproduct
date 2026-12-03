@@ -439,10 +439,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero-cta:hover { color: #1d3270; background: #f0f3ff; transform: translateY(-2px); }
 .hero-promises { display: flex; flex-wrap: wrap; gap: 1.3rem; margin-top: 1.4rem; color: rgba(238,243,255,0.86); font-size: 0.78rem; font-weight: 600; }
 .hero-promises span { display: inline-flex; align-items: center; gap: 0.4rem; }
-.hero-art { position: relative; z-index: 1; display: grid; width: 35%; max-width: 350px; height: 285px; place-items: center; }
-.hero-company-logo-frame { display: grid; width: min(100%, 290px); height: min(100%, 230px); place-items: center; padding: 1.25rem; border: 1px solid rgba(255,255,255,0.5); border-radius: 26px; background: rgba(255,255,255,0.96); box-shadow: 0 20px 50px rgba(10,25,70,0.28); }
-.hero-art .hero-company-logo { max-width: 100%; max-height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; object-fit: contain; }
-.hero-art .hero-company-initial { width: 78px; height: 78px; border-radius: 22px; font-size: 2rem; }
+.hero-art { position: relative; z-index: 1; width: 35%; max-width: 350px; height: 285px; }
+.hero-art-orbit { position: absolute; inset: 3% 0 0 2%; border: 1px solid rgba(255,255,255,0.18); border-radius: 50%; transform: rotate(-25deg); }
+.hero-art-card { position: absolute; display: flex; flex-direction: column; justify-content: center; width: 176px; height: 205px; border: 1px solid rgba(255,255,255,0.62); border-radius: 25px; box-shadow: 0 20px 50px rgba(10,25,70,0.28); }
+.hero-art-card-back { top: 26px; right: 4px; align-items: center; color: #dce5ff; background: rgba(134,157,255,0.3); font-size: 4rem; transform: rotate(12deg); }
+.hero-art-card-front { top: 44px; left: 16px; padding: 1.2rem; color: var(--text); background: linear-gradient(150deg, #fff 0%, #edf1ff 100%); transform: rotate(-8deg); }
+.hero-art-icon { font-size: 3.2rem; }
+.hero-art-label { margin-top: 0.75rem; font-size: 1rem; font-weight: 800; line-height: 1.35; }
+.hero-art-spark { position: absolute; top: 14px; right: 17px; color: #5271df; font-size: 1.4rem; }
+.hero-float { position: absolute; display: flex; align-items: center; gap: 0.55rem; padding: 0.65rem 0.8rem; border: 1px solid rgba(255,255,255,0.52); border-radius: 12px; color: #25365e; background: rgba(255,255,255,0.94); box-shadow: 0 10px 24px rgba(10,25,70,0.18); font-size: 0.69rem; font-weight: 800; white-space: nowrap; }
+.hero-float span { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 7px; color: #3157d5; background: #e8edff; }
+.hero-float-one { top: 12px; right: -6px; }
+.hero-float-two { right: 3px; bottom: 14px; }
 
 .container.catalog-section { max-width: 1200px; margin: 3.6rem auto 5rem; padding: 0 1.5rem; }
 .catalog-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 1.4rem; }
@@ -569,7 +577,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .auth-nav .btn, .store-nav > .btn-cart { min-height: 39px; padding: 0.5rem 0.65rem; font-size: 0.72rem; }
     .hero { width: calc(100% - 1.5rem); min-height: 350px; margin-top: 0.75rem; padding: 2rem 1.5rem; border-radius: 20px; }
     .hero-content { width: 72%; }
-    .hero-art { position: absolute; right: 0.4rem; width: 31%; opacity: 1; transform: scale(0.82); transform-origin: center right; }
+    .hero-art { position: absolute; right: 0.4rem; width: 31%; opacity: 0.82; transform: scale(0.82); transform-origin: center right; }
     .hero h1 { font-size: clamp(2rem, 7vw, 3rem); }
     .hero-content > p { max-width: 390px; font-size: 0.84rem; }
     .container.catalog-section { margin: 2.6rem auto 3rem; padding: 0 1rem; }
@@ -594,10 +602,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .hero-content > p { max-width: 100%; font-size: 0.8rem; line-height: 1.65; }
     .hero-cta { margin-top: 1.1rem; padding: 0.72rem 0.95rem; font-size: 0.78rem; }
     .hero-promises { gap: 0.65rem 1rem; margin-top: 1rem; font-size: 0.68rem; }
-    .hero-content { padding-bottom: 5.5rem; }
-    .hero-art { right: 0.65rem; bottom: 0.65rem; top: auto; width: 125px; height: 98px; transform: none; }
-    .hero-company-logo-frame { width: 100%; height: 100%; padding: 0.55rem; border-radius: 15px; }
-    .hero-art .hero-company-initial { width: 42px; height: 42px; border-radius: 13px; font-size: 1.2rem; }
+    .hero-art { right: 0.3rem; bottom: -1.65rem; top: auto; width: 180px; height: 160px; opacity: 0.3; transform: scale(0.65); }
+    .hero-art-card-front { top: 15px; }
+    .hero-art-card-back { top: 2px; }
+    .hero-float { display: none; }
     .container.catalog-section { margin-top: 2.1rem; padding: 0 0.8rem; }
     .catalog-heading h2 { font-size: 1.35rem; }
     .catalog-subtitle { font-size: 0.78rem; }
