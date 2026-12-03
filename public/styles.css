@@ -721,7 +721,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .orders-empty p { margin-top: 0.35rem; font-size: 0.82rem; }
 .report-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.1rem; }
 .report-filters label { display: grid; gap: 0.35rem; color: #475569; font-size: 0.75rem; font-weight: 700; }
-.report-filters input { min-height: 40px; padding: 0.45rem 0.65rem; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: white; }
+.report-filters input,
+.report-filters select { min-height: 40px; padding: 0.45rem 0.65rem; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: white; }
 .report-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
 .report-summary-card { display: grid; gap: 0.35rem; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(145deg, #fff, #f8faff); }
 .report-summary-card span { color: var(--muted); font-size: 0.76rem; font-weight: 700; }
@@ -742,7 +743,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .report-summary-card { grid-template-columns: 1fr auto; align-items: center; padding: 0.75rem; }
     .report-summary-card small { grid-column: 1 / -1; }
     .report-filters label { flex: 1 1 130px; }
-    .report-filters input { width: 100%; }
+    .report-filters input,
+    .report-filters select { width: 100%; }
     .report-filters button { flex: 1; }
     .report-export-actions { justify-content: stretch; }
     .report-export-actions .btn { flex: 1; white-space: normal; }

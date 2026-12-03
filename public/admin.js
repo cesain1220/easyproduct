@@ -346,7 +346,9 @@ async function cargarReporteVentas() {
     tbody.innerHTML = '<tr class="empty-row"><td class="table-empty" colspan="6">Cargando reporte...</td></tr>';
     reporteVentas = null;
     try {
-        const query = new URLSearchParams({ inicio, fin });
+        const cantidad = document.getElementById('reportQuantity').value;
+        const estado = document.getElementById('reportStatus').value;
+        const query = new URLSearchParams({ inicio, fin, cantidad, estado });
         const response = await adminFetch(`/api/admin/reportes/ventas?${query.toString()}`);
         reporteVentas = await leerRespuesta(response);
         renderReporteVentas();
@@ -441,14 +443,21 @@ async function exportarReportePdf() {
         const fechaInicio = formatearFechaCortaReporte(reporteVentas.inicio);
         const fechaFin = formatearFechaCortaReporte(reporteVentas.fin);
         doc.text(`Desde: ${fechaInicio} — Hasta: ${fechaFin}`, derecha, margen + 10, { align: 'right' });
+        const estadoReporte = reporteVentas.estado === 'todos'
+            ? 'Todos los estados'
+            : `Estado: ${reporteVentas.estado.charAt(0).toUpperCase()}${reporteVentas.estado.slice(1)}`;
+        const cantidadReporte = reporteVentas.cantidad === '100'
+            ? 'Primeros 100 pedidos'
+            : 'Todos los pedidos';
+        doc.text(`${cantidadReporte} — ${estadoReporte}`, derecha, margen + 16, { align: 'right' });
         doc.text(
             `Generado: ${new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}`,
             derecha,
-            margen + 16,
+            margen + 22,
             { align: 'right' }
         );
 
-        const separadorY = margen + 24;
+        const separadorY = margen + 30;
         doc.setDrawColor(218, 224, 233);
         doc.line(margen, separadorY, derecha, separadorY);
 
@@ -547,7 +556,7 @@ async function exportarReportePdf() {
             doc.setTextColor(112, 121, 137);
             doc.text(`Página ${pagina} de ${totalPaginas}`, derecha, altoPagina - 5, { align: 'right' });
         }
-        doc.save(`reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}.pdf`);
+        doc.save(`reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}-${reporteVentas.estado}-${reporteVentas.cantidad}.pdf`);
     } catch (error) {
         console.error('No se pudo exportar el reporte PDF:', error);
         mostrarToast('No se pudo exportar el reporte PDF.', 'error');

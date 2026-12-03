@@ -189,6 +189,21 @@
                 <form id="salesReportForm" class="report-filters">
                     <label>Desde <input type="date" id="reportStart" required></label>
                     <label>Hasta <input type="date" id="reportEnd" required></label>
+                    <label>Cantidad
+                        <select id="reportQuantity">
+                            <option value="todos">Todos los pedidos</option>
+                            <option value="100">Primeros 100 pedidos</option>
+                        </select>
+                    </label>
+                    <label>Estado
+                        <select id="reportStatus">
+                            <option value="todos">Todos los estados</option>
+                            <option value="pendiente">Solo pendiente</option>
+                            <option value="confirmado">Solo confirmado</option>
+                            <option value="entregado">Solo entregado</option>
+                            <option value="cancelado">Solo cancelado</option>
+                        </select>
+                    </label>
                     <button class="btn btn-primary" type="submit" id="filterSalesReport">Filtrar</button>
                 </form>
                 <div class="report-summary-grid" aria-live="polite">

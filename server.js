@@ -733,6 +733,15 @@ app.get('/api/mis-pedidos', authenticate, async (req, res) => {
 
 app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, res) => {
     const { inicio, fin } = req.query;
+    const estado = req.query.estado || 'todos';
+    const cantidad = req.query.cantidad || 'todos';
+    const estadosValidos = ['todos', 'pendiente', 'confirmado', 'entregado', 'cancelado'];
+    if (!estadosValidos.includes(estado)) {
+        return res.status(400).json({ error: 'Estado de pedido inválido para el reporte' });
+    }
+    if (!['todos', '100'].includes(cantidad)) {
+        return res.status(400).json({ error: 'Cantidad de pedidos inválida para el reporte' });
+    }
     const fechaValida = value => {
         if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
         const fecha = new Date(`${value}T00:00:00.000Z`);
@@ -746,23 +755,36 @@ app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, re
     }
 
     try {
-        const [pedidos] = await pool.query(
+        const condiciones = ['fecha_pedido >= ?', 'fecha_pedido < DATE_ADD(?, INTERVAL 1 DAY)'];
+        const parametrosPedidos = [inicio, fin];
+        if (estado !== 'todos') {
+            condiciones.push('estado = ?');
+            parametrosPedidos.push(estado);
+        }
+        let consultaPedidos =
             `SELECT id_pedido, fecha_pedido, nombre_cliente, telefono_cliente,
                     direccion_entrega, estado, total
              FROM pedidos
-             WHERE fecha_pedido >= ? AND fecha_pedido < DATE_ADD(?, INTERVAL 1 DAY)
-             ORDER BY fecha_pedido DESC`,
-            [inicio, fin]
-        );
-        const [detalles] = await pool.query(
-            `SELECT d.id_pedido, d.id_producto, d.nombre_producto, d.cantidad,
-                    d.precio_unitario, (d.precio_unitario * d.cantidad) AS subtotal
-             FROM detalle_pedidos d
-             INNER JOIN pedidos p ON p.id_pedido = d.id_pedido
-             WHERE p.fecha_pedido >= ? AND p.fecha_pedido < DATE_ADD(?, INTERVAL 1 DAY)
-             ORDER BY p.fecha_pedido DESC, d.id_producto ASC`,
-            [inicio, fin]
-        );
+             WHERE ${condiciones.join(' AND ')}
+             ORDER BY fecha_pedido DESC, id_pedido DESC`;
+        if (cantidad === '100') {
+            consultaPedidos += ' LIMIT ?';
+            parametrosPedidos.push(100);
+        }
+        const [pedidos] = await pool.query(consultaPedidos, parametrosPedidos);
+
+        let detalles = [];
+        if (pedidos.length) {
+            const marcadores = pedidos.map(() => '?').join(', ');
+            [detalles] = await pool.query(
+                `SELECT d.id_pedido, d.id_producto, d.nombre_producto, d.cantidad,
+                        d.precio_unitario, (d.precio_unitario * d.cantidad) AS subtotal
+                 FROM detalle_pedidos d
+                 WHERE d.id_pedido IN (${marcadores})
+                 ORDER BY d.id_pedido DESC, d.id_producto ASC`,
+                pedidos.map(pedido => pedido.id_pedido)
+            );
+        }
         const detallesPorPedido = new Map();
         for (const detalle of detalles) {
             if (!detallesPorPedido.has(detalle.id_pedido)) detallesPorPedido.set(detalle.id_pedido, []);
@@ -779,6 +801,9 @@ app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, re
         res.json({
             inicio,
             fin,
+            estado,
+            cantidad,
+            pedidos_totales: pedidosConDetalles.length,
             total_vendido: totalVendido,
             pedidos_completados: pedidosCompletados,
             ticket_promedio: pedidosNoCancelados.length ? totalVendido / pedidosNoCancelados.length : 0,
