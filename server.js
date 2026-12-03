@@ -12,6 +12,8 @@ const crypto = require('crypto');
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use('/vendor/jspdf', express.static(path.join(__dirname, 'node_modules', 'jspdf', 'dist')));
+app.use('/vendor/jspdf-autotable', express.static(path.join(__dirname, 'node_modules', 'jspdf-autotable', 'dist')));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ===== Cloudinary =====

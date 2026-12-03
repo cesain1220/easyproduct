@@ -395,12 +395,17 @@ function renderReporteVentas() {
 
 async function exportarReportePdf() {
     if (!reporteVentas) return;
-    const JsPDF = window.jspdf && window.jspdf.jsPDF;
+    const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     if (!JsPDF) return mostrarToast('No se pudo cargar el generador de PDF.', 'error');
     const button = document.getElementById('exportSalesPdf');
     button.disabled = true;
     try {
-        const empresa = await window.cargarIdentidadEmpresa();
+        let empresa = { nombre_empresa: 'EASYPRODUCT', logo_url: null };
+        try {
+            empresa = await window.cargarIdentidadEmpresa();
+        } catch (error) {
+            console.warn('No se pudo cargar la identidad para el reporte:', error);
+        }
         let logoData = null;
         if (empresa.logo_url) {
             try {

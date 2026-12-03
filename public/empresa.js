@@ -49,14 +49,27 @@ window.cargarLogoEmpresaPdf = async function () {
     const empresa = await window.cargarIdentidadEmpresa();
     if (!empresa.logo_url) return null;
 
-    const response = await fetch(empresa.logo_url);
-    if (!response.ok) throw new Error('No se pudo descargar el logo');
-    const objectUrl = URL.createObjectURL(await response.blob());
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let objectUrl;
     try {
+        const response = await fetch(empresa.logo_url, { signal: controller.signal });
+        if (!response.ok) throw new Error('No se pudo descargar el logo');
+        objectUrl = URL.createObjectURL(await response.blob());
         const image = new Image();
         await new Promise((resolve, reject) => {
-            image.onload = resolve;
-            image.onerror = () => reject(new Error('El logo no es una imagen válida'));
+            const imageTimeoutId = setTimeout(() => {
+                reject(new Error('El logo tardó demasiado en cargar'));
+            }, 8000);
+            image.onload = () => {
+                clearTimeout(imageTimeoutId);
+                resolve();
+            };
+            image.onerror = () => {
+                clearTimeout(imageTimeoutId);
+                reject(new Error('El logo no es una imagen válida'));
+            };
+            image.crossOrigin = 'Anonymous';
             image.src = objectUrl;
         });
         const scale = Math.min(1, 600 / image.naturalWidth, 240 / image.naturalHeight);
@@ -68,7 +81,8 @@ window.cargarLogoEmpresaPdf = async function () {
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         return canvas.toDataURL('image/png');
     } finally {
-        URL.revokeObjectURL(objectUrl);
+        clearTimeout(timeoutId);
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
     }
 };
 

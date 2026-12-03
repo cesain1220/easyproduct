@@ -330,7 +330,7 @@ function renderMisPedidos() {
 async function descargarTicketPedido(id) {
     const pedido = misPedidos.find(item => Number(item.id_pedido) === Number(id));
     if (!pedido) return;
-    const JsPDF = window.jspdf && window.jspdf.jsPDF;
+    const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
     if (!JsPDF) return mostrarToast('No se pudo cargar el generador de PDF. Recarga la página e inténtalo de nuevo.', 'error');
     const button = document.querySelector(`[data-ticket-order-id="${Number(id)}"]`);
     if (button) {
@@ -339,7 +339,12 @@ async function descargarTicketPedido(id) {
     }
 
     try {
-        const empresa = await window.cargarIdentidadEmpresa();
+        let empresa = { nombre_empresa: 'EASYPRODUCT', logo_url: null };
+        try {
+            empresa = await window.cargarIdentidadEmpresa();
+        } catch (error) {
+            console.warn('No se pudo cargar la identidad para el ticket:', error);
+        }
         let logoData = null;
         if (empresa.logo_url) {
             try {
