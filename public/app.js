@@ -151,11 +151,20 @@ function renderProductos(lista) {
         grid.innerHTML = '<div class="empty-state"><span class="empty-state-icon" aria-hidden="true">⌕</span><h3>No encontramos coincidencias</h3><p>Prueba con otra búsqueda o explora todas las categorías.</p><button class="btn btn-outline" type="button" onclick="limpiarFiltros()">Ver todo el catálogo</button></div>';
         return;
     }
-    grid.innerHTML = lista.map(p => `
+    grid.innerHTML = lista.map(p => {
+        const stock = Number(p.stock) || 0;
+        const agotado = stock <= 0;
+        const disponibilidad = agotado
+            ? 'Agotado'
+            : stock <= 5
+                ? `Últimas ${stock} unidades`
+                : 'Disponible';
+        const estadoStock = agotado ? 'is-soldout' : stock <= 5 ? 'is-low-stock' : 'is-in-stock';
+        return `
         <article class="card">
             <div class="card-image-wrap">
                 <img src="${escaparHtml(p.imagen_url || '')}" alt="${escaparHtml(p.nombre)}" onerror="this.src='https://placehold.co/600x450/f1f5f9/64748b?text=Producto'">
-                <span class="card-availability"><span></span> Disponible</span>
+                <span class="card-availability ${estadoStock}"><span></span>${disponibilidad}</span>
             </div>
             <div class="card-body">
                 <span class="card-cat">${escaparHtml(p.categoria_nombre || 'Productos')}</span>
@@ -163,11 +172,12 @@ function renderProductos(lista) {
                 <p class="card-desc">${escaparHtml(p.descripcion || 'Un producto seleccionado para ti.')}</p>
                 <div class="card-footer">
                     <span class="price">$${parseFloat(p.precio).toFixed(2)}</span>
-                    <button class="btn btn-primary add-cart-button" onclick="agregarAlCarrito(${Number(p.id_producto)}, this)">Agregar al carrito</button>
+                    <button class="btn btn-primary add-cart-button" ${agotado ? 'disabled' : ''} onclick="agregarAlCarrito(${Number(p.id_producto)}, this)">${agotado ? 'Sin stock' : 'Agregar al carrito'}</button>
                 </div>
             </div>
         </article>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function filtrarProductos() {
@@ -239,9 +249,16 @@ function toggleCart() {
 }
 
 function agregarAlCarrito(id, button) {
-    const prod = productos.find(p => p.id_producto === id);
+    const prod = productos.find(p => Number(p.id_producto) === Number(id));
     if (!prod) return;
-    const existe = carrito.find(item => item.id_producto === id);
+    const stock = Number(prod.stock) || 0;
+    const existe = carrito.find(item => Number(item.id_producto) === Number(id));
+    if (stock <= 0 || (existe && existe.cantidad >= stock)) {
+        mostrarToast(stock <= 0
+            ? `${prod.nombre} está agotado.`
+            : `Solo quedan ${stock} unidades de ${prod.nombre}.`, 'error');
+        return;
+    }
     if (existe) {
         existe.cantidad++;
     } else {
@@ -260,11 +277,23 @@ function agregarAlCarrito(id, button) {
 }
 
 function cambiarCantidad(id, delta) {
-    const item = carrito.find(i => i.id_producto === id);
+    const item = carrito.find(i => Number(i.id_producto) === Number(id));
     if (!item) return;
+    if (delta > 0) {
+        const producto = productos.find(p => Number(p.id_producto) === Number(id));
+        const stock = producto ? Number(producto.stock) || 0 : 0;
+        if (!producto || !producto.disponible) {
+            mostrarToast('Este producto ya no está disponible.', 'error');
+            return;
+        }
+        if (item.cantidad + delta > stock) {
+            mostrarToast(`Solo quedan ${stock} unidades de ${producto.nombre}.`, 'error');
+            return;
+        }
+    }
     item.cantidad += delta;
     if (item.cantidad <= 0) {
-        carrito = carrito.filter(i => i.id_producto !== id);
+        carrito = carrito.filter(i => Number(i.id_producto) !== Number(id));
     }
     guardarYRenderizar();
 }
@@ -299,9 +328,9 @@ function renderCarrito() {
                 <div style="font-size:0.85rem; color:var(--muted)">$${item.precio.toFixed(2)} c/u</div>
             </div>
             <div class="qty-controls">
-                <button class="qty-btn" onclick="cambiarCantidad(${item.id_producto}, -1)">-</button>
+                <button class="qty-btn" aria-label="Quitar una unidad de ${escaparHtml(item.nombre)}" onclick="cambiarCantidad(${Number(item.id_producto)}, -1)">-</button>
                 <span>${item.cantidad}</span>
-                <button class="qty-btn" onclick="cambiarCantidad(${item.id_producto}, 1)">+</button>
+                <button class="qty-btn" aria-label="Agregar una unidad de ${escaparHtml(item.nombre)}" ${!productos.some(producto => Number(producto.id_producto) === Number(item.id_producto) && producto.disponible && item.cantidad < Number(producto.stock)) ? 'disabled' : ''} onclick="cambiarCantidad(${Number(item.id_producto)}, 1)">+</button>
             </div>
         </div>
     `).join('');

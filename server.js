@@ -85,16 +85,24 @@ function leerProducto(body) {
     const descripcion = String(body.descripcion || '').trim().slice(0, 1000);
     const precio = Number(body.precio);
     const id_categoria = Number(body.id_categoria);
+    const stockProvided = body.stock !== undefined;
+    const stock = stockProvided ? Number(body.stock) : 0;
 
     if (!nombre || nombre.length > 180) return { error: 'El nombre es obligatorio (máx. 180 caracteres)' };
     if (!Number.isFinite(precio) || precio < 0 || precio > 1000000) return { error: 'El precio no es válido' };
     if (!Number.isInteger(id_categoria) || id_categoria <= 0) return { error: 'Elige una categoría' };
+    if ((stockProvided && (body.stock === null || body.stock === '' ||
+        !['number', 'string'].includes(typeof body.stock))) ||
+        !Number.isInteger(stock) || stock < 0 || stock > 2147483647) {
+        return { error: 'El stock debe ser un número entero mayor o igual a cero' };
+    }
 
     return {
         nombre,
         descripcion,
         precio,
         id_categoria,
+        stock,
         disponible: body.disponible === 'false' ? 0 : 1
     };
 }
@@ -285,9 +293,9 @@ app.post('/api/productos', authenticate, requireAdmin, recibirImagen, async (req
         }
 
         const [result] = await pool.query(
-            `INSERT INTO productos (id_categoria, nombre, descripcion, precio, imagen_url, imagen_public_id, disponible) 
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [p.id_categoria, p.nombre, p.descripcion, p.precio, imagen_url, imagen_public_id, p.disponible]
+            `INSERT INTO productos (id_categoria, nombre, descripcion, precio, imagen_url, imagen_public_id, stock, disponible)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [p.id_categoria, p.nombre, p.descripcion, p.precio, imagen_url, imagen_public_id, p.stock, p.disponible]
         );
 
         res.status(201).json({ id_producto: result.insertId, message: 'Producto creado correctamente' });
@@ -324,9 +332,9 @@ app.put('/api/productos/:id', authenticate, requireAdmin, recibirImagen, async (
 
         await pool.query(
             `UPDATE productos 
-             SET id_categoria = ?, nombre = ?, descripcion = ?, precio = ?, imagen_url = ?, imagen_public_id = ?, disponible = ?
+             SET id_categoria = ?, nombre = ?, descripcion = ?, precio = ?, imagen_url = ?, imagen_public_id = ?, stock = ?, disponible = ?
              WHERE id_producto = ?`,
-            [p.id_categoria, p.nombre, p.descripcion, p.precio, imagen_url, imagen_public_id, p.disponible, req.params.id]
+            [p.id_categoria, p.nombre, p.descripcion, p.precio, imagen_url, imagen_public_id, p.stock, p.disponible, req.params.id]
         );
 
         if (subida) await borrarImagen(anterior);
@@ -370,21 +378,38 @@ app.get('/api/admin/stats', authenticate, requireAdmin, async (req, res) => {
     }
 });
 
-// 4. DELETE: Eliminar producto
+// Toggle catalog visibility without deleting the product or its order history.
+app.patch('/api/productos/:id/visibilidad', authenticate, requireAdmin, async (req, res) => {
+    try {
+        const [result] = await pool.query(
+            'UPDATE productos SET disponible = NOT disponible WHERE id_producto = ?',
+            [req.params.id]
+        );
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Producto no encontrado' });
+
+        const [rows] = await pool.query('SELECT disponible FROM productos WHERE id_producto = ?', [req.params.id]);
+        res.json({ disponible: Boolean(rows[0].disponible), message: 'Visibilidad del producto actualizada' });
+    } catch (error) {
+        console.error('Error al cambiar la visibilidad del producto:', error);
+        res.status(500).json({ error: 'No se pudo cambiar la visibilidad del producto' });
+    }
+});
+
+// Keep older clients non-destructive while they migrate to the visibility endpoint.
 app.delete('/api/productos/:id', authenticate, requireAdmin, async (req, res) => {
     try {
-        const [actual] = await pool.query('SELECT imagen_public_id FROM productos WHERE id_producto = ?', [req.params.id]);
-        if (actual.length === 0) return res.status(404).json({ error: 'Producto no encontrado' });
-
-        await pool.query('DELETE FROM productos WHERE id_producto = ?', [req.params.id]);
-        await borrarImagen(actual[0].imagen_public_id);
-        res.json({ message: 'Producto eliminado' });
-    } catch (error) {
-        if (error.code === 'ER_ROW_IS_REFERENCED_2') {
-            return res.status(409).json({ error: 'No se puede eliminar: el producto tiene pedidos asociados. Mejor márcalo como «Oculto».' });
+        const [result] = await pool.query(
+            'UPDATE productos SET disponible = FALSE WHERE id_producto = ?',
+            [req.params.id]
+        );
+        if (result.affectedRows === 0) {
+            const [rows] = await pool.query('SELECT id_producto FROM productos WHERE id_producto = ?', [req.params.id]);
+            if (rows.length === 0) return res.status(404).json({ error: 'Producto no encontrado' });
         }
-        console.error('Error al eliminar producto:', error);
-        res.status(500).json({ error: 'No se pudo eliminar el producto' });
+        res.json({ message: 'Producto ocultado del catálogo' });
+    } catch (error) {
+        console.error('Error al ocultar el producto:', error);
+        res.status(500).json({ error: 'No se pudo ocultar el producto' });
     }
 });
 
@@ -413,43 +438,76 @@ app.post('/api/pedidos', async (req, res) => {
         }
         if (!usuario && !nombre_cliente) return res.status(400).json({ error: 'El nombre del cliente es obligatorio' });
 
+        const cantidadesPorProducto = new Map();
+        for (const item of items) {
+            const id_producto = Number(item && item.id_producto);
+            const cantidad = Number(item && item.cantidad);
+            if (!Number.isInteger(id_producto) || id_producto <= 0) {
+                return res.status(400).json({ error: 'Producto inválido en el pedido' });
+            }
+            if (!Number.isSafeInteger(cantidad) || cantidad <= 0) {
+                return res.status(400).json({ error: 'Cantidad inválida en el carrito' });
+            }
+            const cantidadAcumulada = (cantidadesPorProducto.get(id_producto) || 0) + cantidad;
+            if (!Number.isSafeInteger(cantidadAcumulada)) {
+                return res.status(400).json({ error: 'Cantidad inválida en el carrito' });
+            }
+            cantidadesPorProducto.set(id_producto, cantidadAcumulada);
+        }
+
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
-        const ids = [...new Set(items.map(i => Number(i.id_producto)))].filter(id => Number.isInteger(id) && id > 0);
-        if (ids.length === 0) {
-            await conn.rollback();
-            return res.status(400).json({ error: 'Productos inválidos en el pedido' });
-        }
+        const ids = [...cantidadesPorProducto.keys()].sort((a, b) => a - b);
 
         const [productosDb] = await conn.query(
-            'SELECT id_producto, nombre, precio, disponible FROM productos WHERE id_producto IN (?)',
+            'SELECT id_producto, nombre, precio, disponible, stock FROM productos WHERE id_producto IN (?) ORDER BY id_producto FOR UPDATE',
             [ids]
         );
-        const mapaProductos = new Map(productosDb.map(p => [p.id_producto, p]));
+        const mapaProductos = new Map(productosDb.map(producto => [Number(producto.id_producto), producto]));
 
         let totalCalculado = 0;
         const itemsValidados = [];
 
-        for (const item of items) {
-            const prodDb = mapaProductos.get(Number(item.id_producto));
-            const cantidad = Number(item.cantidad);
+        for (const [id_producto, cantidad] of cantidadesPorProducto) {
+            const prodDb = mapaProductos.get(id_producto);
             if (!prodDb || !prodDb.disponible) {
                 await conn.rollback();
-                return res.status(400).json({ error: `El producto "${item.nombre || item.id_producto}" no está disponible` });
+                return res.status(400).json({
+                    error: prodDb
+                        ? `El producto "${prodDb.nombre}" no está disponible`
+                        : `El producto #${id_producto} ya no está disponible`
+                });
             }
-            if (!Number.isInteger(cantidad) || cantidad <= 0 || cantidad > 100) {
+            const stockDisponible = Number(prodDb.stock);
+            if (stockDisponible < cantidad) {
                 await conn.rollback();
-                return res.status(400).json({ error: 'Cantidad inválida en el carrito' });
+                return res.status(400).json({
+                    error: `Stock insuficiente para "${prodDb.nombre}": quedan ${stockDisponible} unidad${stockDisponible === 1 ? '' : 'es'} y solicitaste ${cantidad}.`
+                });
             }
+
             const precioReal = Number(prodDb.precio);
             totalCalculado += precioReal * cantidad;
             itemsValidados.push({
-                id_producto: prodDb.id_producto,
+                id_producto,
                 nombre: prodDb.nombre,
                 precio: precioReal,
                 cantidad
             });
+        }
+
+        for (const item of itemsValidados) {
+            const [result] = await conn.query(
+                'UPDATE productos SET stock = stock - ? WHERE id_producto = ? AND disponible = TRUE AND stock >= ?',
+                [item.cantidad, item.id_producto, item.cantidad]
+            );
+            if (result.affectedRows !== 1) {
+                await conn.rollback();
+                return res.status(400).json({
+                    error: `No hay stock suficiente para "${item.nombre}". Actualiza el carrito e inténtalo de nuevo.`
+                });
+            }
         }
 
         const [pedidoRes] = await conn.query(
@@ -477,7 +535,13 @@ app.post('/api/pedidos', async (req, res) => {
         await conn.commit();
         res.status(201).json({ id_pedido, message: 'Pedido registrado' });
     } catch (error) {
-        if (conn) await conn.rollback();
+        if (conn) {
+            try {
+                await conn.rollback();
+            } catch (rollbackError) {
+                console.error('No se pudo revertir la transacción del pedido:', rollbackError);
+            }
+        }
         if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
             return res.status(401).json({ error: 'Token inválido o expirado' });
         }
@@ -517,13 +581,55 @@ app.put('/api/pedidos/:id/estado', authenticate, requireAdmin, async (req, res) 
     const estados = ['pendiente', 'confirmado', 'entregado', 'cancelado'];
     const { estado } = req.body;
     if (!estados.includes(estado)) return res.status(400).json({ error: 'Estado de pedido inválido' });
+    let conn;
     try {
-        const [result] = await pool.query('UPDATE pedidos SET estado = ? WHERE id_pedido = ?', [estado, req.params.id]);
-        if (result.affectedRows === 0) return res.status(404).json({ error: 'Pedido no encontrado' });
+        conn = await pool.getConnection();
+        await conn.beginTransaction();
+
+        const [pedidos] = await conn.query(
+            'SELECT estado FROM pedidos WHERE id_pedido = ? FOR UPDATE',
+            [req.params.id]
+        );
+        if (pedidos.length === 0) {
+            await conn.rollback();
+            return res.status(404).json({ error: 'Pedido no encontrado' });
+        }
+
+        const estadoAnterior = pedidos[0].estado;
+        if (estadoAnterior === 'cancelado' && estado !== 'cancelado') {
+            await conn.rollback();
+            return res.status(400).json({ error: 'Un pedido cancelado no se puede reactivar; crea un pedido nuevo.' });
+        }
+
+        if (estadoAnterior !== 'cancelado' && estado === 'cancelado') {
+            const [detalles] = await conn.query(
+                'SELECT id_producto, cantidad FROM detalle_pedidos WHERE id_pedido = ? ORDER BY id_producto',
+                [req.params.id]
+            );
+            for (const detalle of detalles) {
+                if (detalle.id_producto === null) continue;
+                await conn.query(
+                    'UPDATE productos SET stock = stock + ? WHERE id_producto = ?',
+                    [detalle.cantidad, detalle.id_producto]
+                );
+            }
+        }
+
+        await conn.query('UPDATE pedidos SET estado = ? WHERE id_pedido = ?', [estado, req.params.id]);
+        await conn.commit();
         res.json({ message: 'Estado del pedido actualizado' });
     } catch (error) {
+        if (conn) {
+            try {
+                await conn.rollback();
+            } catch (rollbackError) {
+                console.error('No se pudo revertir el cambio de estado del pedido:', rollbackError);
+            }
+        }
         console.error('Error al actualizar pedido:', error);
         res.status(500).json({ error: 'No se pudo actualizar el pedido' });
+    } finally {
+        if (conn) conn.release();
     }
 });
 

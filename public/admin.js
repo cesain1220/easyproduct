@@ -65,7 +65,7 @@ async function adminFetch(url, options = {}) {
 async function cargarDatosAdmin() {
     const [statsResponse, productsResponse, categoriesResponse, ordersResponse] = await Promise.all([
         adminFetch('/api/admin/stats'),
-        fetch('/api/productos'),
+        adminFetch('/api/admin/productos'),
         fetch('/api/categorias'),
         adminFetch('/api/pedidos')
     ]);
@@ -127,7 +127,7 @@ function renderTablaProductos() {
     document.getElementById('productResultCount').textContent =
         `${visibles.length} de ${listaProductos.length} productos`;
     if (!visibles.length) {
-        tbody.innerHTML = `<tr class="empty-row"><td class="table-empty" colspan="5">${listaProductos.length ? 'No hay productos que coincidan con el filtro.' : 'Todavía no hay productos en el inventario.'}</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td class="table-empty" colspan="6">${listaProductos.length ? 'No hay productos que coincidan con el filtro.' : 'Todavía no hay productos en el inventario.'}</td></tr>`;
         return;
     }
 
@@ -144,10 +144,11 @@ function renderTablaProductos() {
             </td>
             <td data-label="Categoría">${escaparHtml(product.categoria_nombre || 'Sin categoría')}</td>
             <td data-label="Precio" class="price-cell">${formatearMoneda(product.precio)}</td>
-            <td data-label="Estado"><span class="product-status ${product.disponible ? 'is-active' : 'is-hidden'}">${product.disponible ? 'Activo' : 'Oculto'}</span></td>
+            <td data-label="Stock"><span class="stock-status ${Number(product.stock) <= 0 ? 'stock-empty' : Number(product.stock) <= 5 ? 'stock-low' : 'stock-ok'}">${Number(product.stock)} unidades</span></td>
+            <td data-label="Catálogo"><span class="product-status ${product.disponible ? 'is-active' : 'is-hidden'}">${product.disponible ? 'Visible' : 'Oculto'}</span></td>
             <td data-label="Acciones" class="row-actions">
                 <button type="button" class="btn btn-small btn-edit" onclick="editarProducto(${Number(product.id_producto)})">Editar</button>
-                <button type="button" class="btn btn-small btn-delete" onclick="eliminarProducto(${Number(product.id_producto)})">Eliminar</button>
+                <button type="button" class="btn btn-small ${product.disponible ? 'btn-hide-product' : 'btn-show-product'}" onclick="cambiarVisibilidadProducto(${Number(product.id_producto)})">${product.disponible ? 'Ocultar del catálogo' : 'Mostrar en catálogo'}</button>
             </td>
         </tr>
     `).join('');
@@ -189,7 +190,7 @@ function renderTablaPedidos() {
                 <td data-label="Estado">
                     <select class="status-select status-${status}" aria-label="Estado del pedido ${Number(order.id_pedido)}" onchange="actualizarEstadoPedido(${Number(order.id_pedido)}, this.value)">
                         ${['pendiente', 'confirmado', 'entregado', 'cancelado'].map(option =>
-                            `<option value="${option}" ${status === option ? 'selected' : ''}>${option[0].toUpperCase()}${option.slice(1)}</option>`
+                            `<option value="${option}" ${status === option ? 'selected' : ''} ${status === 'cancelado' && option !== 'cancelado' ? 'disabled' : ''}>${option[0].toUpperCase()}${option.slice(1)}</option>`
                         ).join('')}
                     </select>
                 </td>
@@ -220,6 +221,7 @@ function abrirModalProducto(product = null) {
         ? product.id_categoria
         : listaCategorias.length ? listaCategorias[0].id_categoria : '';
     document.getElementById('precio').value = product ? product.precio : '';
+    document.getElementById('stock').value = product ? Number(product.stock) : 0;
     document.getElementById('descripcion').value = product ? product.descripcion || '' : '';
     document.getElementById('disponible').value = product && !product.disponible ? 'false' : 'true';
     document.getElementById('imagePreview').src = product && product.imagen_url ? product.imagen_url : placeholderImage;
@@ -249,6 +251,7 @@ async function guardarProducto(event) {
     formData.append('nombre', document.getElementById('nombre').value.trim());
     formData.append('id_categoria', document.getElementById('id_categoria').value);
     formData.append('precio', document.getElementById('precio').value);
+    formData.append('stock', document.getElementById('stock').value);
     formData.append('descripcion', document.getElementById('descripcion').value.trim());
     formData.append('disponible', document.getElementById('disponible').value);
     const file = document.getElementById('imagen').files[0];
@@ -272,13 +275,14 @@ async function guardarProducto(event) {
     }
 }
 
-async function eliminarProducto(id) {
-    if (!confirm('¿Seguro que deseas eliminar este producto?')) return;
+async function cambiarVisibilidadProducto(id) {
+    const product = listaProductos.find(item => Number(item.id_producto) === Number(id));
+    if (!product) return;
     try {
-        const response = await adminFetch(`/api/productos/${id}`, { method: 'DELETE' });
-        const data = await leerRespuesta(response);
+        const response = await adminFetch(`/api/productos/${id}/visibilidad`, { method: 'PATCH' });
+        await leerRespuesta(response);
         await cargarDatosAdmin();
-        mostrarToast('Producto eliminado correctamente.');
+        mostrarToast(product.disponible ? 'Producto ocultado del catálogo.' : 'Producto visible en el catálogo.');
     } catch (error) {
         mostrarToast(error.message, 'error');
     }
