@@ -260,9 +260,15 @@ function autocompletarCliente() {
 
 function configurarDialogoPedidos() {
     const dialog = document.getElementById('ordersDialog');
+    const container = document.getElementById('customerOrdersList');
     document.getElementById('closeOrdersDialog').addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', event => {
         if (event.target === dialog) dialog.close();
+    });
+    container.addEventListener('click', event => {
+        const button = event.target.closest('[data-pedido-id]');
+        if (!button || !container.contains(button)) return;
+        descargarTicketPedido(button.dataset.pedidoId);
     });
 }
 
@@ -320,7 +326,7 @@ function renderMisPedidos() {
                 <ul class="customer-order-items">${detalles || '<li>Sin detalle disponible</li>'}</ul>
                 <div class="customer-order-footer">
                     <strong>Total: ${formatearMoneda(pedido.total)}</strong>
-                    <button class="btn btn-outline btn-small" type="button" data-ticket-order-id="${Number(pedido.id_pedido)}" onclick="descargarTicketPedido(${Number(pedido.id_pedido)})">Descargar Ticket</button>
+                    <button class="btn btn-outline btn-small" type="button" data-pedido-id="${Number(pedido.id_pedido)}">Descargar Ticket</button>
                 </div>
             </article>
         `;
@@ -328,27 +334,36 @@ function renderMisPedidos() {
 }
 
 async function descargarTicketPedido(id) {
-    const pedido = misPedidos.find(item => Number(item.id_pedido) === Number(id));
-    if (!pedido) return;
-    const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
-    if (!JsPDF) return mostrarToast('No se pudo cargar el generador de PDF. Recarga la página e inténtalo de nuevo.', 'error');
-    const button = document.querySelector(`[data-ticket-order-id="${Number(id)}"]`);
-    if (button) {
-        button.disabled = true;
-        button.textContent = 'Generando...';
-    }
-
+    let button = null;
     try {
+        const pedido = misPedidos.find(item => Number(item.id_pedido) === Number(id));
+        if (!pedido) throw new Error('No se encontró el pedido seleccionado.');
+        button = document.querySelector(`[data-pedido-id="${Number(id)}"]`);
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Generando...';
+        }
+        const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+        if (!JsPDF) throw new Error('No se pudo cargar el generador de PDF.');
+
         let empresa = { nombre_empresa: 'EASYPRODUCT', logo_url: null };
         try {
-            empresa = await window.cargarIdentidadEmpresa();
+            empresa = await esperarPromesaConTimeout(
+                window.cargarIdentidadEmpresa(),
+                2000,
+                'La identidad de la empresa tardó demasiado en cargar'
+            );
         } catch (error) {
             console.warn('No se pudo cargar la identidad para el ticket:', error);
         }
         let logoData = null;
         if (empresa.logo_url) {
             try {
-                logoData = await window.cargarLogoEmpresaPdf();
+                logoData = await esperarPromesaConTimeout(
+                    window.cargarLogoEmpresaPdf(),
+                    2000,
+                    'El logo tardó demasiado en cargar'
+                );
             } catch (error) {
                 console.warn('No se pudo incluir el logo en el ticket:', error);
             }
@@ -368,13 +383,18 @@ async function descargarTicketPedido(id) {
         let fondoEncabezado = margen + altoLogo;
 
         if (logoData) {
-            const dimensiones = doc.getImageProperties(logoData);
-            const escala = Math.min(25 / dimensiones.width, altoLogo / dimensiones.height);
-            const logoAncho = dimensiones.width * escala;
-            const logoAlto = dimensiones.height * escala;
-            doc.addImage(logoData, 'PNG', margen, margen, logoAncho, logoAlto);
-            marcaX = margen + 30;
-            marcaAncho = anchoContenido - 30;
+            try {
+                const dimensiones = doc.getImageProperties(logoData);
+                if (!dimensiones.width || !dimensiones.height) throw new Error('Dimensiones de logo inválidas');
+                const escala = Math.min(25 / dimensiones.width, altoLogo / dimensiones.height);
+                const logoAncho = dimensiones.width * escala;
+                const logoAlto = dimensiones.height * escala;
+                doc.addImage(logoData, 'PNG', margen, margen, logoAncho, logoAlto);
+                marcaX = margen + 30;
+                marcaAncho = anchoContenido - 30;
+            } catch (error) {
+                console.warn('No se pudo dibujar el logo en el ticket:', error);
+            }
         }
 
         doc.setFont('helvetica', 'bold');
@@ -416,36 +436,45 @@ async function descargarTicketPedido(id) {
         doc.setDrawColor(220, 225, 233);
         doc.line(margen, y + 1, anchoPagina - margen, y + 1);
         const detalles = pedido.detalles || [];
-        doc.autoTable({
-            startY: y + 5,
-            margin: { left: margen, right: margen, top: margen, bottom: margen },
-            head: [['Cant.', 'Producto', 'P. Unit.', 'Subtotal']],
-            body: detalles.map(item => [
-                String(Number(item.cantidad)),
-                String(item.nombre_producto || 'Producto'),
-                formatearMoneda(item.precio_unitario),
-                formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad))
-            ]),
-            theme: 'striped',
-            styles: {
-                font: 'helvetica',
-                fontSize: 8,
-                cellPadding: 2.5,
-                overflow: 'linebreak',
-                valign: 'middle',
-                textColor: [39, 48, 64]
-            },
-            headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold' },
-            alternateRowStyles: { fillColor: [246, 248, 251] },
-            columnStyles: {
-                0: { cellWidth: 14, halign: 'center' },
-                1: { cellWidth: 56, halign: 'left' },
-                2: { cellWidth: 23, halign: 'right' },
-                3: { cellWidth: 25, halign: 'right' }
-            }
-        });
+        let tablaFinalY;
+        if (typeof doc.autoTable === 'function') {
+            doc.autoTable({
+                startY: y + 5,
+                margin: { left: margen, right: margen, top: margen, bottom: margen },
+                head: [['Cant.', 'Producto', 'P. Unit.', 'Subtotal']],
+                body: detalles.map(item => [
+                    String(Number(item.cantidad)),
+                    String(item.nombre_producto || 'Producto'),
+                    formatearMoneda(item.precio_unitario),
+                    formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad))
+                ]),
+                theme: 'striped',
+                styles: {
+                    font: 'helvetica',
+                    fontSize: 8,
+                    cellPadding: 2.5,
+                    overflow: 'linebreak',
+                    valign: 'middle',
+                    textColor: [39, 48, 64]
+                },
+                headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold' },
+                alternateRowStyles: { fillColor: [246, 248, 251] },
+                columnStyles: {
+                    0: { cellWidth: 14, halign: 'center' },
+                    1: { cellWidth: 56, halign: 'left' },
+                    2: { cellWidth: 23, halign: 'right' },
+                    3: { cellWidth: 25, halign: 'right' }
+                }
+            });
+            tablaFinalY = doc.lastAutoTable && doc.lastAutoTable.finalY
+                ? doc.lastAutoTable.finalY
+                : y + 5;
+        } else {
+            console.warn('AutoTable no está disponible; se dibujará el detalle manualmente.');
+            tablaFinalY = dibujarTablaDetallesManual(doc, detalles, margen, anchoPagina, altoPagina, y + 5);
+        }
 
-        let totalY = (doc.lastAutoTable && doc.lastAutoTable.finalY ? doc.lastAutoTable.finalY : y + 5) + 10;
+        let totalY = tablaFinalY + 10;
         if (totalY + 22 > altoPagina - margen) {
             doc.addPage();
             totalY = margen + 8;
@@ -463,16 +492,113 @@ async function descargarTicketPedido(id) {
         doc.setFontSize(9);
         doc.setTextColor(91, 101, 120);
         doc.text('Gracias por tu compra.', anchoPagina / 2, totalY + 19, { align: 'center' });
-        doc.save(`ticket-pedido-${Number(pedido.id_pedido)}.pdf`);
-    } catch (error) {
-        console.error('No se pudo generar el ticket:', error);
-        mostrarToast('No se pudo generar el ticket PDF.', 'error');
+        doc.save(`Ticket-Pedido-${pedido.id_pedido}.pdf`);
+    } catch (err) {
+        console.error(err);
+        mostrarToast(`Error al generar ticket: ${err.message || 'Error desconocido'}`, 'error');
     } finally {
         if (button) {
             button.disabled = false;
             button.textContent = 'Descargar Ticket';
         }
     }
+}
+
+function esperarPromesaConTimeout(promesa, milisegundos, mensaje) {
+    return new Promise((resolve, reject) => {
+        const timeoutId = window.setTimeout(
+            () => reject(new Error(mensaje)),
+            milisegundos
+        );
+        Promise.resolve(promesa).then(
+            resultado => {
+                window.clearTimeout(timeoutId);
+                resolve(resultado);
+            },
+            error => {
+                window.clearTimeout(timeoutId);
+                reject(error);
+            }
+        );
+    });
+}
+
+function dibujarTablaDetallesManual(doc, detalles, margen, anchoPagina, altoPagina, yInicial) {
+    const anchos = [14, 56, 23, 25];
+    const inicios = [margen, margen + anchos[0], margen + anchos[0] + anchos[1], margen + anchos[0] + anchos[1] + anchos[2]];
+    const yLimite = altoPagina - margen;
+    let y = yInicial;
+    let fila = 0;
+
+    const dibujarEncabezado = () => {
+        if (y + 10 > yLimite) {
+            doc.addPage();
+            y = margen;
+        }
+        doc.setFillColor(31, 41, 55);
+        doc.rect(margen, y, anchos.reduce((total, ancho) => total + ancho, 0), 9, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(255, 255, 255);
+        doc.text('Cant.', inicios[0] + anchos[0] / 2, y + 6, { align: 'center' });
+        doc.text('Producto', inicios[1] + 2, y + 6);
+        doc.text('P. Unit.', inicios[2] + anchos[2] - 2, y + 6, { align: 'right' });
+        doc.text('Subtotal', inicios[3] + anchos[3] - 2, y + 6, { align: 'right' });
+        y += 9;
+    };
+
+    dibujarEncabezado();
+    if (!detalles.length) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(39, 48, 64);
+        doc.text('Sin productos registrados.', margen + 2, y + 6);
+        return y + 10;
+    }
+
+    for (const item of detalles) {
+        const lineas = doc.splitTextToSize(String(item.nombre_producto || 'Producto'), anchos[1] - 4);
+        let inicioLinea = 0;
+        let primeraParte = true;
+        while (inicioLinea < lineas.length) {
+            let lineasDisponibles = Math.floor((yLimite - y - 4) / 4);
+            if (lineasDisponibles < 1) {
+                doc.addPage();
+                y = margen;
+                dibujarEncabezado();
+                lineasDisponibles = Math.floor((yLimite - y - 4) / 4);
+            }
+            const fragmento = lineas.slice(inicioLinea, inicioLinea + lineasDisponibles);
+            const altoFila = Math.max(9, fragmento.length * 4 + 4);
+            if (fila % 2 === 1) {
+                doc.setFillColor(246, 248, 251);
+                doc.rect(margen, y, anchos.reduce((total, ancho) => total + ancho, 0), altoFila, 'F');
+            }
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(39, 48, 64);
+            doc.text(fragmento, inicios[1] + 2, y + 5);
+            if (primeraParte) {
+                const subtotal = Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad);
+                doc.text(String(Number(item.cantidad)), inicios[0] + anchos[0] / 2, y + 5, { align: 'center' });
+                doc.text(formatearMoneda(item.precio_unitario), inicios[2] + anchos[2] - 2, y + 5, { align: 'right' });
+                doc.text(formatearMoneda(subtotal), inicios[3] + anchos[3] - 2, y + 5, { align: 'right' });
+            }
+            y += altoFila;
+            inicioLinea += fragmento.length;
+            primeraParte = false;
+            if (inicioLinea < lineas.length) {
+                doc.addPage();
+                y = margen;
+                dibujarEncabezado();
+            }
+        }
+        doc.setDrawColor(225, 230, 239);
+        doc.line(margen, y, anchoPagina - margen, y);
+        y += 1;
+        fila += 1;
+    }
+    return y;
 }
 
 function formatearFechaPedido(value) {
