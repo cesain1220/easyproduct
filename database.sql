@@ -8,25 +8,13 @@ CREATE TABLE IF NOT EXISTS usuarios (
     password_hash VARCHAR(255) NOT NULL,
     rol ENUM('admin', 'cliente') NOT NULL DEFAULT 'cliente',
     activo BOOLEAN NOT NULL DEFAULT TRUE,
+    nombre_empresa VARCHAR(150) NULL DEFAULT 'EASYPRODUCT',
+    logo_url TEXT NULL,
+    logo_public_id VARCHAR(255) NULL,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id_usuario),
     UNIQUE KEY uq_usuarios_email (email)
 );
-
--- Single active storefront identity. The singleton row is created by the seed below.
-CREATE TABLE IF NOT EXISTS configuracion_empresa (
-    id_configuracion TINYINT UNSIGNED NOT NULL,
-    nombre_empresa VARCHAR(150) NOT NULL DEFAULT 'EASYPRODUCT',
-    logo_url TEXT NULL,
-    logo_public_id VARCHAR(255) NULL,
-    activo BOOLEAN NOT NULL DEFAULT TRUE,
-    actualizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id_configuracion)
-);
-
-INSERT INTO configuracion_empresa (id_configuracion, nombre_empresa, activo)
-VALUES (1, 'EASYPRODUCT', TRUE)
-ON DUPLICATE KEY UPDATE id_configuracion = VALUES(id_configuracion);
 
 -- Add the user relationship only when the column is not already present.
 SET @easyproduct_id_usuario_exists = (

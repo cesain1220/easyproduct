@@ -252,9 +252,15 @@ app.get('/api/config', (req, res) => {
 
 async function leerConfiguracionEmpresa() {
     const [rows] = await pool.query(
-        'SELECT nombre_empresa, logo_url, logo_public_id FROM configuracion_empresa WHERE id_configuracion = 1 AND activo = TRUE LIMIT 1'
+        `SELECT id_usuario, COALESCE(nombre_empresa, 'EASYPRODUCT') AS nombre_empresa,
+                logo_url, logo_public_id
+         FROM usuarios
+         WHERE rol = 'admin'
+         ORDER BY id_usuario ASC
+         LIMIT 1`
     );
     return rows[0] || {
+        id_usuario: null,
         nombre_empresa: 'EASYPRODUCT',
         logo_url: null,
         logo_public_id: null
@@ -269,10 +275,6 @@ app.get('/api/empresa', async (req, res) => {
             logo_url: empresa.logo_url || null
         });
     } catch (error) {
-        if (error.code === 'ER_NO_SUCH_TABLE') {
-            console.warn('La configuración de empresa no está inicializada; se usa la marca predeterminada.');
-            return res.json({ nombre_empresa: 'EASYPRODUCT', logo_url: null });
-        }
         console.error('Error al obtener la identidad de la empresa:', error);
         res.status(500).json({ error: 'No se pudo cargar la configuración de empresa' });
     }
@@ -294,6 +296,9 @@ app.put('/api/empresa', authenticate, requireAdmin, recibirLogo, async (req, res
         }
 
         const actual = await leerConfiguracionEmpresa();
+        if (!actual.id_usuario) {
+            return res.status(404).json({ error: 'No se encontró un usuario administrador para guardar la identidad' });
+        }
         if (req.file && !cloudinaryListo) {
             return res.status(503).json({ error: 'El almacenamiento de logos no está configurado en el servidor' });
         }
@@ -308,15 +313,10 @@ app.put('/api/empresa', authenticate, requireAdmin, recibirLogo, async (req, res
         const logo_url = subida ? subida.secure_url : actual.logo_url;
         const logo_public_id = subida ? subida.public_id : actual.logo_public_id;
         await pool.query(
-            `INSERT INTO configuracion_empresa
-                (id_configuracion, nombre_empresa, logo_url, logo_public_id, activo)
-             VALUES (1, ?, ?, ?, TRUE)
-             ON DUPLICATE KEY UPDATE
-                nombre_empresa = VALUES(nombre_empresa),
-                logo_url = VALUES(logo_url),
-                logo_public_id = VALUES(logo_public_id),
-                activo = TRUE`,
-            [nombre_empresa, logo_url, logo_public_id]
+            `UPDATE usuarios
+             SET nombre_empresa = ?, logo_url = ?, logo_public_id = ?
+             WHERE id_usuario = ? AND rol = 'admin'`,
+            [nombre_empresa, logo_url, logo_public_id, actual.id_usuario]
         );
 
         let warning;
@@ -333,20 +333,21 @@ app.put('/api/empresa', authenticate, requireAdmin, recibirLogo, async (req, res
     } catch (error) {
         if (subida) await borrarImagen(subida.public_id);
         console.error('Error al actualizar la identidad de la empresa:', error);
-        const status = error.code === 'ER_NO_SUCH_TABLE' ? 503 : 500;
-        res.status(status).json({
-            error: status === 503
-                ? 'La configuración de empresa no está inicializada; ejecuta database.sql'
-                : 'No se pudo actualizar la configuración de empresa'
-        });
+        res.status(500).json({ error: 'No se pudo actualizar la configuración de empresa' });
     }
 });
 
 app.delete('/api/empresa/logo', authenticate, requireAdmin, async (req, res) => {
     try {
         const actual = await leerConfiguracionEmpresa();
+        if (!actual.id_usuario) {
+            return res.status(404).json({ error: 'No se encontró un usuario administrador para quitar el logo' });
+        }
         await pool.query(
-            'UPDATE configuracion_empresa SET logo_url = NULL, logo_public_id = NULL, activo = TRUE WHERE id_configuracion = 1'
+            `UPDATE usuarios
+             SET logo_url = NULL, logo_public_id = NULL
+             WHERE id_usuario = ? AND rol = 'admin'`,
+            [actual.id_usuario]
         );
 
         let warning;
@@ -366,12 +367,7 @@ app.delete('/api/empresa/logo', authenticate, requireAdmin, async (req, res) => 
         });
     } catch (error) {
         console.error('Error al quitar el logo de la empresa:', error);
-        const status = error.code === 'ER_NO_SUCH_TABLE' ? 503 : 500;
-        res.status(status).json({
-            error: status === 503
-                ? 'La configuración de empresa no está inicializada; ejecuta database.sql'
-                : 'No se pudo quitar el logo de la empresa'
-        });
+        res.status(500).json({ error: 'No se pudo quitar el logo de la empresa' });
     }
 });
 
