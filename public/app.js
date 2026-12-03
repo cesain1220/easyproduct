@@ -219,6 +219,12 @@ function obtenerSesion() {
 function actualizarNavegacion() {
     const nav = document.getElementById('authNav');
     const usuario = obtenerSesion();
+    const footerOrdersLink = document.getElementById('footerOrdersLink');
+    const footerLoginLink = document.getElementById('footerLoginLink');
+    const footerAdminLink = document.getElementById('footerAdminLink');
+    if (footerOrdersLink) footerOrdersLink.hidden = !usuario || usuario.rol !== 'cliente';
+    if (footerLoginLink) footerLoginLink.hidden = Boolean(usuario);
+    if (footerAdminLink) footerAdminLink.hidden = !usuario || usuario.rol !== 'admin';
     if (!usuario) {
         nav.innerHTML = '<a class="btn btn-primary" href="login.html">Iniciar Sesión</a>';
         return;
@@ -262,6 +268,10 @@ function configurarDialogoPedidos() {
     const dialog = document.getElementById('ordersDialog');
     const container = document.getElementById('customerOrdersList');
     document.getElementById('closeOrdersDialog').addEventListener('click', () => dialog.close());
+    const footerOrdersLink = document.getElementById('footerOrdersLink');
+    if (footerOrdersLink) {
+        footerOrdersLink.addEventListener('click', abrirMisPedidos);
+    }
     dialog.addEventListener('click', event => {
         if (event.target === dialog) dialog.close();
     });

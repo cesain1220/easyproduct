@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
-<body data-title-suffix="Catálogo en línea">
+<body class="storefront-page" data-title-suffix="Catálogo en línea">
     <header class="store-header">
         <a href="index.html" class="logo">
             <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
@@ -80,6 +80,40 @@
             </div>
         </section>
     </main>
+
+    <footer class="site-footer">
+        <div class="site-footer-inner">
+            <div class="site-footer-main">
+                <section class="footer-brand" aria-label="Acerca de la tienda">
+                    <a class="footer-identity" href="index.html">
+                        <span class="footer-logo-frame">
+                            <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
+                            <img class="company-logo" data-company-logo alt="" hidden>
+                        </span>
+                        <span data-company-name>EASYPRODUCT</span>
+                    </a>
+                    <p>Encuentra lo que necesitas y recibe atención cercana en cada pedido.</p>
+                </section>
+                <nav class="footer-links" aria-label="Enlaces rápidos">
+                    <h2>Enlaces rápidos</h2>
+                    <a href="#catalog">Inicio / Catálogo</a>
+                    <button id="footerOrdersLink" type="button" hidden>Mis Pedidos</button>
+                    <a id="footerLoginLink" href="login.html">Iniciar Sesión</a>
+                    <a id="footerAdminLink" href="admin.html" hidden>Panel Administrativo</a>
+                </nav>
+                <section class="footer-trust" aria-label="Servicio y confianza">
+                    <h2>Compra con confianza</h2>
+                    <span><span aria-hidden="true">✓</span> Compra segura</span>
+                    <span><span aria-hidden="true">⚡</span> Envíos rápidos</span>
+                    <span><span aria-hidden="true">💬</span> Soporte al cliente</span>
+                </section>
+            </div>
+            <div class="footer-bottom">
+                <p>© 2026 <span data-company-name>EASYPRODUCT</span>. Todos los derechos reservados.</p>
+                <a href="#catalog">Volver al catálogo ↑</a>
+            </div>
+        </div>
+    </footer>
 
     <!-- Carrito Lateral -->
     <div class="overlay" id="overlay" onclick="toggleCart()" aria-hidden="true"></div>
