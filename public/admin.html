@@ -13,8 +13,8 @@
 <body class="admin-page" data-title-suffix="Panel administrativo">
     <header class="admin-header">
         <a href="index.html" class="logo">
-            <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
             <img class="company-logo" data-company-logo alt="" hidden>
+            <span class="logo-mark admin-company-initial" data-company-initial aria-hidden="true">E</span>
             <span data-company-name>EASYPRODUCT</span>
             <span class="admin-brand-tag">ADMIN</span>
         </a>
@@ -192,7 +192,11 @@
                     <label>Cantidad
                         <select id="reportQuantity">
                             <option value="todos">Todos los pedidos</option>
-                            <option value="100">Primeros 100 pedidos</option>
+                            <option value="100">Últimos 100 pedidos</option>
+                            <option value="200">Últimos 200 pedidos</option>
+                            <option value="300">Últimos 300 pedidos</option>
+                            <option value="500">Últimos 500 pedidos</option>
+                            <option value="1000">Últimos 1,000 pedidos</option>
                         </select>
                     </label>
                     <label>Estado

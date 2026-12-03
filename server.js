@@ -739,7 +739,8 @@ app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, re
     if (!estadosValidos.includes(estado)) {
         return res.status(400).json({ error: 'Estado de pedido inválido para el reporte' });
     }
-    if (!['todos', '100'].includes(cantidad)) {
+    const cantidadesValidas = ['todos', '100', '200', '300', '500', '1000'];
+    if (!cantidadesValidas.includes(cantidad)) {
         return res.status(400).json({ error: 'Cantidad de pedidos inválida para el reporte' });
     }
     const fechaValida = value => {
@@ -767,9 +768,9 @@ app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, re
              FROM pedidos
              WHERE ${condiciones.join(' AND ')}
              ORDER BY fecha_pedido DESC, id_pedido DESC`;
-        if (cantidad === '100') {
+        if (cantidad !== 'todos') {
             consultaPedidos += ' LIMIT ?';
-            parametrosPedidos.push(100);
+            parametrosPedidos.push(Number(cantidad));
         }
         const [pedidos] = await pool.query(consultaPedidos, parametrosPedidos);
 

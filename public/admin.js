@@ -446,9 +446,9 @@ async function exportarReportePdf() {
         const estadoReporte = reporteVentas.estado === 'todos'
             ? 'Todos los estados'
             : `Estado: ${reporteVentas.estado.charAt(0).toUpperCase()}${reporteVentas.estado.slice(1)}`;
-        const cantidadReporte = reporteVentas.cantidad === '100'
-            ? 'Primeros 100 pedidos'
-            : 'Todos los pedidos';
+        const cantidadReporte = reporteVentas.cantidad === 'todos'
+            ? 'Todos los pedidos'
+            : `Últimos ${Number(reporteVentas.cantidad).toLocaleString('es-MX')} pedidos`;
         doc.text(`${cantidadReporte} — ${estadoReporte}`, derecha, margen + 16, { align: 'right' });
         doc.text(
             `Generado: ${new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}`,

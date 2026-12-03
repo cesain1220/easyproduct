@@ -17,7 +17,7 @@ window.cargarIdentidadEmpresa = function (forzar = false) {
                     const fallback = logo.parentElement.querySelector('[data-company-initial]');
                     logo.hidden = !logoUrl;
                     if (fallback) {
-                        fallback.hidden = Boolean(logoUrl);
+                        fallback.hidden = Boolean(logoUrl) && !fallback.classList.contains('admin-company-initial');
                         fallback.textContent = nombre.charAt(0).toUpperCase();
                     }
                     if (logoUrl) {
