@@ -34,6 +34,7 @@ if (!cloudinaryListo) {
 
 const IMAGEN_POR_DEFECTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='18' fill='%2364748b'%3ESin imagen%3C/text%3E%3C/svg%3E";
 const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'];
+const TIPOS_LOGO = [...TIPOS_IMAGEN, 'image/svg+xml'];
 const MAX_IMAGEN = 5 * 1024 * 1024;
 
 // ===== Multer: en memoria, 1 imagen, máx. 5 MB, solo JPG/PNG/WEBP =====
@@ -56,16 +57,35 @@ const recibirImagen = (req, res, next) => {
     });
 };
 
-const subirACloudinary = (fileBuffer) => new Promise((resolve, reject) => {
+const uploadLogo = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_IMAGEN, files: 1 },
+    fileFilter: (req, file, cb) =>
+        TIPOS_LOGO.includes(file.mimetype)
+            ? cb(null, true)
+            : cb(new Error('El logo debe ser JPG, PNG, WEBP o SVG'))
+});
+
+const recibirLogo = (req, res, next) => {
+    uploadLogo.single('logo')(req, res, (err) => {
+        if (!err) return next();
+        const mensaje = err.code === 'LIMIT_FILE_SIZE'
+            ? 'El logo no puede pasar de 5 MB'
+            : err.message;
+        res.status(400).json({ error: mensaje });
+    });
+};
+
+const subirACloudinary = (fileBuffer, folder = 'easyproduct', transformar = true) => new Promise((resolve, reject) => {
+    const options = { folder, resource_type: 'image' };
+    if (transformar) {
+        options.transformation = [
+            { width: 1200, height: 1200, crop: 'limit' },
+            { quality: 'auto', fetch_format: 'auto' }
+        ];
+    }
     const stream = cloudinary.uploader.upload_stream(
-        {
-            folder: 'easyproduct',
-            resource_type: 'image',
-            transformation: [
-                { width: 1200, height: 1200, crop: 'limit' },
-                { quality: 'auto', fetch_format: 'auto' }
-            ]
-        },
+        options,
         (error, result) => (error ? reject(error) : resolve(result))
     );
     stream.end(fileBuffer);
@@ -77,6 +97,15 @@ const borrarImagen = async (publicId) => {
         await cloudinary.uploader.destroy(publicId);
     } catch (e) {
         console.warn('No se pudo borrar la imagen de Cloudinary:', publicId, e.message);
+    }
+};
+
+const eliminarLogoCloudinary = async (publicId) => {
+    if (!publicId) return;
+    if (!cloudinaryListo) throw new Error('Cloudinary no está configurado');
+    const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    if (!['ok', 'not found'].includes(result.result)) {
+        throw new Error(`Cloudinary respondió: ${result.result || 'resultado desconocido'}`);
     }
 };
 
@@ -219,6 +248,131 @@ app.get('/api/auth/me', authenticate, (req, res) => {
 
 app.get('/api/config', (req, res) => {
     res.json({ whatsapp: process.env.WHATSAPP_NUMBER || '' });
+});
+
+async function leerConfiguracionEmpresa() {
+    const [rows] = await pool.query(
+        'SELECT nombre_empresa, logo_url, logo_public_id FROM configuracion_empresa WHERE id_configuracion = 1 AND activo = TRUE LIMIT 1'
+    );
+    return rows[0] || {
+        nombre_empresa: 'EASYPRODUCT',
+        logo_url: null,
+        logo_public_id: null
+    };
+}
+
+app.get('/api/empresa', async (req, res) => {
+    try {
+        const empresa = await leerConfiguracionEmpresa();
+        res.json({
+            nombre_empresa: empresa.nombre_empresa || 'EASYPRODUCT',
+            logo_url: empresa.logo_url || null
+        });
+    } catch (error) {
+        if (error.code === 'ER_NO_SUCH_TABLE') {
+            console.warn('La configuración de empresa no está inicializada; se usa la marca predeterminada.');
+            return res.json({ nombre_empresa: 'EASYPRODUCT', logo_url: null });
+        }
+        console.error('Error al obtener la identidad de la empresa:', error);
+        res.status(500).json({ error: 'No se pudo cargar la configuración de empresa' });
+    }
+});
+
+app.put('/api/empresa', authenticate, requireAdmin, recibirLogo, async (req, res) => {
+    let subida = null;
+    try {
+        const nombreEnviado = Object.prototype.hasOwnProperty.call(req.body, 'nombre_empresa');
+        if (nombreEnviado && typeof req.body.nombre_empresa !== 'string') {
+            return res.status(400).json({ error: 'El nombre de la empresa no es válido' });
+        }
+        const nombreSolicitado = nombreEnviado ? req.body.nombre_empresa.trim() : '';
+        if (nombreEnviado && (!nombreSolicitado || nombreSolicitado.length > 150)) {
+            return res.status(400).json({ error: 'El nombre de la empresa es obligatorio (máx. 150 caracteres)' });
+        }
+        if (!nombreEnviado && !req.file) {
+            return res.status(400).json({ error: 'Indica un nombre o selecciona un logo para guardar' });
+        }
+
+        const actual = await leerConfiguracionEmpresa();
+        if (req.file && !cloudinaryListo) {
+            return res.status(503).json({ error: 'El almacenamiento de logos no está configurado en el servidor' });
+        }
+        if (req.file) {
+            subida = await subirACloudinary(req.file.buffer, 'easyproduct/branding', false);
+            if (!subida.secure_url || !subida.public_id) {
+                throw new Error('Cloudinary no devolvió los datos esperados del logo');
+            }
+        }
+
+        const nombre_empresa = nombreEnviado ? nombreSolicitado : actual.nombre_empresa;
+        const logo_url = subida ? subida.secure_url : actual.logo_url;
+        const logo_public_id = subida ? subida.public_id : actual.logo_public_id;
+        await pool.query(
+            `INSERT INTO configuracion_empresa
+                (id_configuracion, nombre_empresa, logo_url, logo_public_id, activo)
+             VALUES (1, ?, ?, ?, TRUE)
+             ON DUPLICATE KEY UPDATE
+                nombre_empresa = VALUES(nombre_empresa),
+                logo_url = VALUES(logo_url),
+                logo_public_id = VALUES(logo_public_id),
+                activo = TRUE`,
+            [nombre_empresa, logo_url, logo_public_id]
+        );
+
+        let warning;
+        if (subida && actual.logo_public_id && actual.logo_public_id !== subida.public_id) {
+            try {
+                await eliminarLogoCloudinary(actual.logo_public_id);
+            } catch (error) {
+                console.error('No se pudo eliminar el logo anterior de Cloudinary:', error);
+                warning = 'La identidad se guardó, pero no se pudo eliminar el archivo anterior de Cloudinary.';
+            }
+        }
+
+        res.json({ nombre_empresa, logo_url, ...(warning ? { warning } : {}) });
+    } catch (error) {
+        if (subida) await borrarImagen(subida.public_id);
+        console.error('Error al actualizar la identidad de la empresa:', error);
+        const status = error.code === 'ER_NO_SUCH_TABLE' ? 503 : 500;
+        res.status(status).json({
+            error: status === 503
+                ? 'La configuración de empresa no está inicializada; ejecuta database.sql'
+                : 'No se pudo actualizar la configuración de empresa'
+        });
+    }
+});
+
+app.delete('/api/empresa/logo', authenticate, requireAdmin, async (req, res) => {
+    try {
+        const actual = await leerConfiguracionEmpresa();
+        await pool.query(
+            'UPDATE configuracion_empresa SET logo_url = NULL, logo_public_id = NULL, activo = TRUE WHERE id_configuracion = 1'
+        );
+
+        let warning;
+        if (actual.logo_public_id) {
+            try {
+                await eliminarLogoCloudinary(actual.logo_public_id);
+            } catch (error) {
+                console.error('No se pudo eliminar el logo de Cloudinary:', error);
+                warning = 'Se quitó el logo de la tienda, pero no se pudo eliminar el archivo anterior de Cloudinary.';
+            }
+        }
+
+        res.json({
+            nombre_empresa: actual.nombre_empresa || 'EASYPRODUCT',
+            logo_url: null,
+            ...(warning ? { warning } : {})
+        });
+    } catch (error) {
+        console.error('Error al quitar el logo de la empresa:', error);
+        const status = error.code === 'ER_NO_SUCH_TABLE' ? 503 : 500;
+        res.status(status).json({
+            error: status === 503
+                ? 'La configuración de empresa no está inicializada; ejecuta database.sql'
+                : 'No se pudo quitar el logo de la empresa'
+        });
+    }
 });
 
 app.get('/api/categorias', async (req, res) => {

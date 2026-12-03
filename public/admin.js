@@ -2,6 +2,8 @@ let listaProductos = [];
 let listaCategorias = [];
 let listaPedidos = [];
 let imagenSeleccionadaUrl = null;
+let logoSeleccionadoUrl = null;
+let identidadActual = { nombre_empresa: 'EASYPRODUCT', logo_url: null };
 const tokenAdmin = sessionStorage.getItem('easyproduct_token');
 const placeholderImage = 'https://via.placeholder.com/480x360?text=Vista+previa';
 const productModal = document.getElementById('productModal');
@@ -19,6 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         document.getElementById('adminUser').textContent = data.usuario.nombre;
         await cargarDatosAdmin();
+        await cargarIdentidadAdmin();
     } catch (error) {
         console.error('No se pudo validar la sesión administrativa:', error);
         window.location.replace('login.html');
@@ -34,6 +37,9 @@ document.getElementById('categoryFilter').addEventListener('change', renderTabla
 document.getElementById('imagen').addEventListener('change', previsualizarImagen);
 document.getElementById('productForm').addEventListener('submit', guardarProducto);
 document.getElementById('categoryForm').addEventListener('submit', guardarCategoria);
+document.getElementById('companyForm').addEventListener('submit', guardarIdentidadEmpresa);
+document.getElementById('companyLogoInput').addEventListener('change', previsualizarLogoEmpresa);
+document.getElementById('removeCompanyLogo').addEventListener('click', quitarLogoEmpresa);
 
 document.querySelectorAll('[data-close-modal]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());
@@ -83,6 +89,94 @@ async function cargarDatosAdmin() {
     renderTablaProductos();
     renderTablaPedidos();
     renderCategorias();
+}
+
+async function cargarIdentidadAdmin() {
+    try {
+        identidadActual = await window.cargarIdentidadEmpresa();
+        document.getElementById('companyName').value = identidadActual.nombre_empresa;
+        actualizarVistaPreviaLogo(identidadActual.logo_url);
+        document.getElementById('removeCompanyLogo').hidden = !identidadActual.logo_url;
+    } catch (error) {
+        console.error('No se pudo cargar la identidad para el panel:', error);
+        mostrarToast(error.message, 'error');
+    }
+}
+
+function actualizarVistaPreviaLogo(url) {
+    const image = document.getElementById('companyLogoPreview');
+    const placeholder = document.getElementById('companyLogoPlaceholder');
+    image.onerror = () => {
+        image.hidden = true;
+        placeholder.hidden = false;
+    };
+    image.hidden = !url;
+    placeholder.hidden = Boolean(url);
+    if (url) image.src = url;
+    else image.removeAttribute('src');
+}
+
+function previsualizarLogoEmpresa(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (logoSeleccionadoUrl) URL.revokeObjectURL(logoSeleccionadoUrl);
+    logoSeleccionadoUrl = URL.createObjectURL(file);
+    actualizarVistaPreviaLogo(logoSeleccionadoUrl);
+}
+
+async function guardarIdentidadEmpresa(event) {
+    event.preventDefault();
+    const button = document.getElementById('saveCompany');
+    const fileInput = document.getElementById('companyLogoInput');
+    button.disabled = true;
+    button.textContent = 'Guardando...';
+    const formData = new FormData();
+    formData.append('nombre_empresa', document.getElementById('companyName').value.trim());
+    if (fileInput.files[0]) formData.append('logo', fileInput.files[0]);
+
+    try {
+        const response = await adminFetch('/api/empresa', { method: 'PUT', body: formData });
+        const data = await leerRespuesta(response);
+        identidadActual = { nombre_empresa: data.nombre_empresa, logo_url: data.logo_url };
+        document.getElementById('companyName').value = data.nombre_empresa;
+        document.getElementById('removeCompanyLogo').hidden = !data.logo_url;
+        actualizarVistaPreviaLogo(data.logo_url);
+        fileInput.value = '';
+        liberarLogoSeleccionado();
+        await window.cargarIdentidadEmpresa(true);
+        mostrarToast(data.warning || 'La identidad de la empresa se guardó correctamente.', data.warning ? 'error' : 'success');
+    } catch (error) {
+        mostrarToast(error.message, 'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Guardar cambios';
+    }
+}
+
+async function quitarLogoEmpresa() {
+    const button = document.getElementById('removeCompanyLogo');
+    button.disabled = true;
+    try {
+        const response = await adminFetch('/api/empresa/logo', { method: 'DELETE' });
+        const data = await leerRespuesta(response);
+        identidadActual = { nombre_empresa: data.nombre_empresa, logo_url: null };
+        document.getElementById('companyName').value = data.nombre_empresa;
+        document.getElementById('companyLogoInput').value = '';
+        actualizarVistaPreviaLogo(null);
+        liberarLogoSeleccionado();
+        button.hidden = true;
+        await window.cargarIdentidadEmpresa(true);
+        mostrarToast(data.warning || 'El logo se quitó correctamente.', data.warning ? 'error' : 'success');
+    } catch (error) {
+        mostrarToast(error.message, 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function liberarLogoSeleccionado() {
+    if (logoSeleccionadoUrl) URL.revokeObjectURL(logoSeleccionadoUrl);
+    logoSeleccionadoUrl = null;
 }
 
 async function leerRespuesta(response) {

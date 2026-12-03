@@ -10,9 +10,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-title-suffix="Catálogo en línea">
     <header class="store-header">
-        <a href="index.html" class="logo"><span class="logo-mark" aria-hidden="true">E</span> EASYPRODUCT</a>
+        <a href="index.html" class="logo">
+            <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
+            <img class="company-logo" data-company-logo alt="" hidden>
+            <span data-company-name>EASYPRODUCT</span>
+        </a>
         <nav class="store-nav">
             <button class="sound-toggle" id="soundToggle" type="button" aria-label="Silenciar sonidos" aria-pressed="false">
                 <span id="soundIcon" aria-hidden="true">🔊</span>
@@ -128,6 +132,7 @@
     </dialog>
     <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
 
+    <script src="empresa.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

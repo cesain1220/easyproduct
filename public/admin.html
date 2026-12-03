@@ -10,9 +10,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
-<body class="admin-page">
+<body class="admin-page" data-title-suffix="Panel administrativo">
     <header class="admin-header">
-        <a href="index.html" class="logo">⚙️ EASYPRODUCT <span>ADMIN</span></a>
+        <a href="index.html" class="logo">
+            <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
+            <img class="company-logo" data-company-logo alt="" hidden>
+            <span data-company-name>EASYPRODUCT</span>
+            <span class="admin-brand-tag">ADMIN</span>
+        </a>
         <nav class="admin-header-actions">
             <span id="adminUser" class="nav-user"></span>
             <a href="index.html" class="btn btn-outline">Ver catálogo</a>
@@ -28,6 +33,38 @@
                 <p class="admin-subtitle">Resumen de ventas, inventario y pedidos de tu tienda.</p>
             </div>
             <div class="admin-updated"><span class="live-dot"></span> Datos actualizados en tiempo real</div>
+        </section>
+
+        <section class="identity-panel panel" aria-labelledby="identityTitle">
+            <div class="identity-heading">
+                <div>
+                    <p class="eyebrow">MARCA DE LA TIENDA</p>
+                    <h2 id="identityTitle">Identidad de la empresa</h2>
+                    <p>Personaliza el nombre y el logo que ven tus clientes.</p>
+                </div>
+                <div class="identity-current-preview">
+                    <div class="identity-logo-frame">
+                        <span id="companyLogoPlaceholder" aria-hidden="true">EP</span>
+                        <img id="companyLogoPreview" alt="Vista previa del logo de la empresa" hidden>
+                    </div>
+                    <span>Vista previa</span>
+                </div>
+            </div>
+            <form id="companyForm" class="identity-form">
+                <div class="form-group">
+                    <label for="companyName">Nombre de la empresa / tienda</label>
+                    <input type="text" id="companyName" maxlength="150" required>
+                </div>
+                <div class="form-group">
+                    <label for="companyLogoInput">Logo de la empresa</label>
+                    <input type="file" id="companyLogoInput" accept="image/png, image/jpeg, image/webp, image/svg+xml">
+                    <small>PNG, JPG, WEBP o SVG. Máximo 5 MB.</small>
+                </div>
+                <div class="identity-actions">
+                    <button type="button" class="btn btn-outline" id="removeCompanyLogo">Quitar logo</button>
+                    <button type="submit" class="btn btn-primary" id="saveCompany">Guardar cambios</button>
+                </div>
+            </form>
         </section>
 
         <section class="stats-grid" aria-label="Métricas de la tienda">
@@ -223,6 +260,7 @@
     </dialog>
 
     <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
+    <script src="empresa.js"></script>
     <script src="admin.js"></script>
 </body>
 </html>

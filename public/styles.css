@@ -173,8 +173,28 @@ th { background: var(--bg); font-size: 0.85rem; text-transform: uppercase; color
 .admin-header { padding: 0.9rem clamp(1rem, 3vw, 3rem); }
 .admin-header .logo { font-size: 1.3rem; }
 .admin-header .logo span { font-size: 0.65rem; letter-spacing: 0.12em; color: var(--muted); }
+.admin-header .logo .logo-mark { flex: 0 0 36px; font-size: 1rem; letter-spacing: 0; color: white; }
+.admin-header .logo [data-company-name] { color: var(--text); font-size: inherit; letter-spacing: -0.035em; }
+.admin-header .logo .admin-brand-tag { color: var(--muted); font-size: 0.65rem; letter-spacing: 0.12em; }
 .admin-header-actions { gap: 0.65rem; }
 .admin-shell.container { width: 100%; max-width: none; margin: 0 auto; padding: clamp(1.25rem, 3vw, 2.75rem); }
+.identity-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr); align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; padding: 1.4rem 1.5rem; }
+.identity-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.identity-heading h2 { margin: 0.2rem 0 0.35rem; font-size: 1.2rem; }
+.identity-heading p:not(.eyebrow) { color: var(--muted); font-size: 0.82rem; }
+.identity-current-preview { display: grid; justify-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.72rem; }
+.identity-logo-frame { display: grid; width: 150px; height: 76px; place-items: center; overflow: hidden; border: 1px dashed #cbd5e1; border-radius: 11px; background: #f8fafc; color: var(--primary); font-size: 1.3rem; font-weight: 800; }
+.identity-logo-frame img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.identity-logo-frame img[hidden] { display: none; }
+.identity-form { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0 1rem; }
+.identity-form .form-group { margin: 0 0 0.8rem; }
+.identity-form label { display: block; margin-bottom: 0.4rem; font-size: 0.82rem; font-weight: 700; }
+.identity-form input { width: 100%; min-width: 0; padding: 0.66rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.identity-form input[type="file"] { padding: 0.48rem; font-size: 0.75rem; }
+.identity-form small { display: block; margin-top: 0.3rem; color: var(--muted); font-size: 0.7rem; }
+.identity-actions { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 0.55rem; }
+.identity-actions .btn { white-space: nowrap; }
+.identity-actions .btn:disabled { cursor: wait; opacity: 0.65; }
 .admin-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-bottom: 1.6rem; }
 .admin-intro h1 { font-size: clamp(1.7rem, 3vw, 2.25rem); letter-spacing: -0.035em; margin: 0.35rem 0; }
 .admin-subtitle { color: var(--muted); }
@@ -303,6 +323,9 @@ th { background: var(--bg); font-size: 0.85rem; text-transform: uppercase; color
     .product-table { min-width: 900px; }
 }
 @media (max-width: 700px) {
+    .identity-panel { grid-template-columns: 1fr; }
+    .identity-heading { align-items: flex-start; }
+    .identity-current-preview { flex: 0 0 auto; }
     .admin-header { align-items: flex-start; }
     .admin-header .logo { font-size: 1.05rem; }
     .admin-header-actions { font-size: 0.8rem; }
@@ -334,6 +357,12 @@ th { background: var(--bg); font-size: 0.85rem; text-transform: uppercase; color
     .image-preview-frame { height: 200px; }
 }
 @media (max-width: 430px) {
+    .identity-panel { padding: 1rem; }
+    .identity-heading { gap: 0.5rem; }
+    .identity-logo-frame { width: 100px; height: 64px; }
+    .identity-form { grid-template-columns: 1fr; }
+    .identity-actions { flex-wrap: wrap; }
+    .identity-actions .btn { flex: 1; }
     .admin-shell.container { padding: 1rem 0.75rem; }
     .admin-header-actions { gap: 0.35rem; }
     .admin-header-actions .btn { padding: 0.5rem 0.6rem; font-size: 0.72rem; }
@@ -360,6 +389,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .store-header { min-height: 76px; padding: 0.85rem clamp(1rem, 5vw, 4.5rem); gap: 1rem; }
 .store-header .logo { color: var(--text); font-size: 1.15rem; letter-spacing: -0.035em; }
 .logo-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; color: white; background: linear-gradient(145deg, #5176f0, #3157d5); box-shadow: 0 5px 12px rgba(49, 87, 213, 0.25); font-size: 1rem; font-weight: 800; }
+.company-logo { display: block; width: auto; max-width: 120px; max-height: 42px; object-fit: contain; border-radius: 8px; }
+.company-logo[hidden] { display: none; }
+.logo [data-company-name] { max-width: min(42vw, 280px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .store-nav { gap: 0.8rem; }
 .auth-nav { gap: 0.55rem; }
 .auth-nav .btn, .store-nav > .btn-cart { min-height: 42px; border-radius: 11px; }

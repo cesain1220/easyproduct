@@ -10,14 +10,18 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
-<body class="auth-page">
+<body class="auth-page" data-title-suffix="Acceso">
     <header>
-        <a href="index.html" class="logo">🛍️ EASYPRODUCT</a>
+        <a href="index.html" class="logo">
+            <span class="logo-mark" data-company-initial aria-hidden="true">E</span>
+            <img class="company-logo" data-company-logo alt="" hidden>
+            <span data-company-name>EASYPRODUCT</span>
+        </a>
         <nav><a href="index.html" class="nav-link">← Volver al catálogo</a></nav>
     </header>
     <main class="auth-card">
         <div class="auth-heading">
-            <span class="auth-mark">E</span>
+            <span class="auth-mark" data-company-initial>E</span>
             <h1 id="authTitle">Bienvenido de nuevo</h1>
             <p id="authSubtitle">Inicia sesión para continuar</p>
         </div>
@@ -46,6 +50,7 @@
             <button id="submitButton" class="btn btn-primary auth-submit" type="submit">Iniciar Sesión</button>
         </form>
     </main>
+    <script src="empresa.js"></script>
     <script src="auth.js"></script>
 </body>
 </html>
