@@ -597,3 +597,73 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Product detail lightbox and catalog interactions */
+.store-nav { align-items: center; }
+.sound-toggle { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid var(--border); border-radius: 11px; color: var(--text); background: rgba(255,255,255,0.9); cursor: pointer; font-size: 1rem; transition: all 0.25s ease; }
+.sound-toggle:hover { border-color: #bdc9f1; background: white; transform: translateY(-1px); }
+.card { animation: catalog-card-enter 0.42s cubic-bezier(0.2,0.7,0.25,1) both; animation-delay: calc(var(--reveal-index, 0) * 40ms); }
+.card:hover { transform: translateY(-6px); }
+@keyframes catalog-card-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; } }
+.card-image-trigger { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 0; background: transparent; cursor: zoom-in; text-align: left; }
+.card-image-trigger img { display: block; width: 100%; height: 100%; object-fit: cover; background: #e2e8f0; transition: transform 0.45s ease; }
+.card:hover .card-image-trigger img { transform: scale(1.06); }
+.card-image-trigger:focus-visible { z-index: 1; outline-offset: -4px; }
+.card-zoom-hint { position: absolute; inset: auto 0.75rem 0.75rem auto; padding: 0.48rem 0.65rem; border: 1px solid rgba(255,255,255,0.65); border-radius: 9px; color: white; background: rgba(23,35,60,0.78); box-shadow: 0 4px 14px rgba(17,29,53,0.15); font-size: 0.68rem; font-weight: 750; opacity: 0; transform: translateY(5px); transition: all 0.22s ease; }
+.card:hover .card-zoom-hint, .card-image-trigger:focus-visible .card-zoom-hint { opacity: 1; transform: translateY(0); }
+.card-title button { display: block; width: 100%; overflow: hidden; padding: 0; border: 0; color: inherit; background: transparent; cursor: pointer; font: inherit; font-weight: inherit; text-align: left; text-overflow: ellipsis; white-space: inherit; }
+.card-title button:hover { color: var(--primary); }
+.add-cart-button:active, .lightbox-add-button:active { transform: scale(0.95); }
+.add-cart-button.is-added, .lightbox-add-button.is-added { animation: cart-button-pop 0.28s ease; }
+@keyframes cart-button-pop { 45% { transform: scale(0.95); } 100% { transform: scale(1); } }
+.badge-pop { animation: badge-pop 0.32s cubic-bezier(0.2,0.8,0.2,1.2); }
+
+.product-lightbox { width: min(940px, calc(100vw - 2rem)); max-width: none; max-height: min(90vh, 860px); margin: auto; padding: 0; overflow: visible; border: 0; color: var(--text); background: transparent; }
+.product-lightbox::backdrop { background: rgba(12,21,41,0.68); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.lightbox-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(300px, 0.92fr); max-height: min(90vh, 860px); overflow: hidden; border: 1px solid rgba(255,255,255,0.48); border-radius: 22px; background: white; box-shadow: 0 28px 90px rgba(8,18,42,0.3); animation: lightbox-appear 0.24s cubic-bezier(0.2,0.75,0.25,1) both; }
+@keyframes lightbox-appear { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+.lightbox-close { position: absolute; z-index: 3; top: 0.9rem; right: 0.9rem; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgba(228,233,242,0.9); border-radius: 13px; color: #43506a; background: rgba(255,255,255,0.94); box-shadow: 0 5px 16px rgba(20,35,62,0.1); cursor: pointer; font-size: 1.55rem; line-height: 1; transition: all 0.2s ease; }
+.lightbox-close:hover { color: var(--text); background: white; transform: rotate(5deg); }
+.lightbox-image-column { display: grid; min-width: 0; place-items: center; background: #f0f3f8; }
+.lightbox-image-wrap { position: relative; width: 100%; height: 100%; min-height: 420px; overflow: hidden; cursor: zoom-in; touch-action: manipulation; }
+.lightbox-image-wrap img { display: block; width: 100%; height: 100%; min-height: 420px; object-fit: contain; transform: scale(1); transform-origin: var(--zoom-x, 50%) var(--zoom-y, 50%); transition: transform 0.25s ease; user-select: none; }
+.lightbox-image-wrap.is-zoomed { cursor: zoom-out; }
+.lightbox-image-wrap.is-zoomed img { transform: scale(1.8); transition-duration: 0.16s; }
+.lightbox-zoom-hint { position: absolute; right: 1rem; bottom: 1rem; padding: 0.45rem 0.65rem; border: 1px solid rgba(255,255,255,0.6); border-radius: 9px; color: #536078; background: rgba(255,255,255,0.88); font-size: 0.68rem; font-weight: 650; pointer-events: none; }
+.lightbox-details { display: flex; min-width: 0; max-height: min(90vh, 860px); flex-direction: column; padding: clamp(1.5rem, 4vw, 2.7rem); }
+.lightbox-details .card-cat { margin: 0 3rem 0.85rem 0; }
+.lightbox-details h2 { margin: 0 0 0.9rem; color: var(--text); font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.25; letter-spacing: -0.05em; overflow-wrap: anywhere; }
+.lightbox-description { min-height: 2rem; margin-bottom: 1.35rem; overflow: auto; color: var(--muted); font-size: 0.88rem; line-height: 1.8; white-space: pre-wrap; }
+.lightbox-price-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin: auto 0 1rem; padding-top: 1rem; border-top: 1px solid #edf0f5; }
+.lightbox-price-row .price { font-size: 1.55rem; }
+.lightbox-price-row .stock-status { white-space: normal; text-align: center; }
+.lightbox-add-button { min-height: 48px; border-radius: 11px; }
+.lightbox-add-button:disabled { color: #717b8b; background: #e8ebf1; box-shadow: none; cursor: not-allowed; transform: none; }
+
+@media (hover: hover) {
+    .lightbox-image-wrap:hover img { transform: scale(1.8); }
+}
+@media (hover: none) {
+    .card-zoom-hint { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 760px) {
+    .store-nav { gap: 0.45rem; }
+    .sound-toggle { width: 36px; height: 36px; flex-basis: 36px; border-radius: 9px; }
+    .product-lightbox { width: min(560px, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); }
+    .lightbox-panel { grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - 1rem); overflow-y: auto; border-radius: 18px; }
+    .lightbox-image-wrap, .lightbox-image-wrap img { min-height: 0; height: min(42vh, 340px); }
+    .lightbox-details { max-height: none; padding: 1.25rem 1.35rem 1.4rem; }
+    .lightbox-details .card-cat { margin-bottom: 0.55rem; }
+    .lightbox-details h2 { margin-bottom: 0.55rem; font-size: 1.4rem; }
+    .lightbox-description { max-height: 24vh; margin-bottom: 0.85rem; font-size: 0.8rem; }
+    .lightbox-price-row { margin-top: 0.1rem; padding-top: 0.8rem; }
+}
+@media (max-width: 520px) {
+    .sound-toggle { width: 32px; height: 36px; flex-basis: 32px; padding: 0; font-size: 0.86rem; }
+    .lightbox-close { top: 0.6rem; right: 0.6rem; width: 38px; height: 38px; }
+    .lightbox-image-wrap, .lightbox-image-wrap img { height: min(38vh, 280px); }
+    .lightbox-details { padding: 1.05rem 1rem 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .card, .lightbox-panel { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
+}

@@ -14,6 +14,9 @@
     <header class="store-header">
         <a href="index.html" class="logo"><span class="logo-mark" aria-hidden="true">E</span> EASYPRODUCT</a>
         <nav class="store-nav">
+            <button class="sound-toggle" id="soundToggle" type="button" aria-label="Silenciar sonidos" aria-pressed="false">
+                <span id="soundIcon" aria-hidden="true">🔊</span>
+            </button>
             <div class="auth-nav" id="authNav"></div>
             <button class="btn-cart" type="button" onclick="toggleCart()" aria-label="Abrir carrito" aria-expanded="false">
                 <span aria-hidden="true">🛒</span> Carrito <span class="badge" id="cart-count" aria-live="polite">0</span>
@@ -102,6 +105,27 @@
             </button>
         </div>
     </aside>
+    <dialog class="product-lightbox" id="productLightbox" aria-labelledby="lightboxTitle">
+        <div class="lightbox-panel">
+            <button class="lightbox-close" id="closeProductLightbox" type="button" aria-label="Cerrar visor">×</button>
+            <div class="lightbox-image-column">
+                <div class="lightbox-image-wrap" id="lightboxImageWrap" role="button" tabindex="0" aria-label="Ampliar imagen del producto" aria-pressed="false">
+                    <img id="lightboxImage" src="" alt="">
+                    <span class="lightbox-zoom-hint" id="lightboxZoomHint">Pasa el cursor o haz doble toque para ampliar</span>
+                </div>
+            </div>
+            <div class="lightbox-details">
+                <span class="card-cat" id="lightboxCategory"></span>
+                <h2 id="lightboxTitle"></h2>
+                <p class="lightbox-description" id="lightboxDescription"></p>
+                <div class="lightbox-price-row">
+                    <span class="price" id="lightboxPrice"></span>
+                    <span class="stock-status" id="lightboxStock"></span>
+                </div>
+                <button class="btn btn-primary lightbox-add-button" id="lightboxAddButton" type="button">Agregar al carrito</button>
+            </div>
+        </div>
+    </dialog>
     <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <script src="app.js"></script>
