@@ -6,11 +6,13 @@ let audioContext = null;
 let elementoAntesDelVisor = null;
 let ultimoToqueZoom = 0;
 let ignorarClickLightboxHasta = 0;
+let misPedidos = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
     actualizarNavegacion();
     configurarControlSonido();
     configurarVisorProductos();
+    configurarDialogoPedidos();
     autocompletarCliente();
     document.getElementById('clienteNombre').addEventListener('input', event => {
         event.currentTarget.classList.remove('input-invalid');
@@ -24,6 +26,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         mostrarErrorCatalogo(error);
     }
     renderCarrito();
+    if (sessionStorage.getItem('easyproduct_checkout_continue') === 'true') {
+        sessionStorage.removeItem('easyproduct_checkout_continue');
+        toggleCart();
+        mostrarToast('Iniciaste sesión. Revisa tu carrito para finalizar la compra.');
+    }
 });
 
 function configurarControlSonido() {
@@ -220,6 +227,14 @@ function actualizarNavegacion() {
     nombre.className = 'nav-user';
     nombre.textContent = usuario.nombre;
     nav.replaceChildren(nombre);
+    if (usuario.rol === 'cliente') {
+        const pedidos = document.createElement('button');
+        pedidos.type = 'button';
+        pedidos.className = 'btn btn-outline';
+        pedidos.textContent = 'Mis Pedidos';
+        pedidos.addEventListener('click', abrirMisPedidos);
+        nav.appendChild(pedidos);
+    }
     if (usuario.rol === 'admin') {
         const admin = document.createElement('a');
         admin.className = 'btn btn-primary';
@@ -241,6 +256,184 @@ function autocompletarCliente() {
         campoNombre.value = usuario.nombre;
         campoNombre.readOnly = true;
     }
+}
+
+function configurarDialogoPedidos() {
+    const dialog = document.getElementById('ordersDialog');
+    document.getElementById('closeOrdersDialog').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+}
+
+async function abrirMisPedidos() {
+    const dialog = document.getElementById('ordersDialog');
+    const container = document.getElementById('customerOrdersList');
+    dialog.showModal();
+    container.innerHTML = '<div class="orders-loading">Cargando tus pedidos...</div>';
+
+    try {
+        const token = sessionStorage.getItem('easyproduct_token');
+        const response = await fetch('/api/mis-pedidos', {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            if (response.status === 401) {
+                sessionStorage.removeItem('easyproduct_token');
+                sessionStorage.removeItem('easyproduct_usuario');
+                actualizarNavegacion();
+            }
+            throw new Error(data.error || 'No se pudieron cargar tus pedidos');
+        }
+        misPedidos = data;
+        renderMisPedidos();
+    } catch (error) {
+        console.error('No se pudieron cargar los pedidos del cliente:', error);
+        container.innerHTML = `<p class="orders-message">${escaparHtml(error.message)}</p>`;
+    }
+}
+
+function renderMisPedidos() {
+    const container = document.getElementById('customerOrdersList');
+    if (!misPedidos.length) {
+        container.innerHTML = '<div class="orders-empty"><strong>Aún no tienes pedidos</strong><p>Cuando completes una compra, aparecerá aquí.</p></div>';
+        return;
+    }
+
+    container.innerHTML = misPedidos.map(pedido => {
+        const estado = ['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(pedido.estado)
+            ? pedido.estado
+            : 'pendiente';
+        const detalles = (pedido.detalles || []).map(item => `
+            <li>
+                <span>${Number(item.cantidad)} × ${escaparHtml(item.nombre_producto)}</span>
+                <strong>${formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad))}</strong>
+            </li>
+        `).join('');
+        return `
+            <article class="customer-order">
+                <div class="customer-order-heading">
+                    <div><strong>Pedido #${String(Number(pedido.id_pedido)).padStart(4, '0')}</strong><time>${escaparHtml(formatearFechaPedido(pedido.fecha_pedido))}</time></div>
+                    <span class="order-state status-${estado}">${estado[0].toUpperCase()}${estado.slice(1)}</span>
+                </div>
+                <ul class="customer-order-items">${detalles || '<li>Sin detalle disponible</li>'}</ul>
+                <div class="customer-order-footer">
+                    <strong>Total: ${formatearMoneda(pedido.total)}</strong>
+                    <button class="btn btn-outline btn-small" type="button" data-ticket-order-id="${Number(pedido.id_pedido)}" onclick="descargarTicketPedido(${Number(pedido.id_pedido)})">Descargar Ticket</button>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+async function descargarTicketPedido(id) {
+    const pedido = misPedidos.find(item => Number(item.id_pedido) === Number(id));
+    if (!pedido) return;
+    const JsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (!JsPDF) return mostrarToast('No se pudo cargar el generador de PDF. Recarga la página e inténtalo de nuevo.', 'error');
+    const button = document.querySelector(`[data-ticket-order-id="${Number(id)}"]`);
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Generando...';
+    }
+
+    try {
+        const empresa = await window.cargarIdentidadEmpresa();
+        let logoData = null;
+        if (empresa.logo_url) {
+            try {
+                logoData = await window.cargarLogoEmpresaPdf();
+            } catch (error) {
+                console.warn('No se pudo incluir el logo en el ticket:', error);
+            }
+        }
+
+        const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+        const margen = 18;
+        let y = 22;
+        if (logoData) {
+            doc.addImage(logoData, 'PNG', margen, y - 5, 28, 18);
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text(empresa.nombre_empresa || 'EASYPRODUCT', logoData ? margen + 34 : margen, y + 3);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(95, 105, 125);
+        doc.text('Comprobante de compra', margen, 48);
+        doc.setTextColor(25, 35, 55);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text(`Pedido #${String(Number(pedido.id_pedido)).padStart(4, '0')}`, margen, 59);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text(`Fecha: ${formatearFechaPedido(pedido.fecha_pedido)}`, margen, 67);
+        doc.text(`Cliente: ${pedido.nombre_cliente || 'Cliente'}`, margen, 74);
+        if (pedido.telefono_cliente) doc.text(`Teléfono: ${pedido.telefono_cliente}`, margen, 81);
+        if (pedido.direccion_entrega) {
+            const direccion = doc.splitTextToSize(`Dirección: ${pedido.direccion_entrega}`, 170);
+            doc.text(direccion, margen, pedido.telefono_cliente ? 88 : 81);
+            y = (pedido.telefono_cliente ? 88 : 81) + direccion.length * 5 + 6;
+        } else {
+            y = pedido.telefono_cliente ? 93 : 86;
+        }
+
+        doc.setFillColor(239, 243, 251);
+        doc.rect(margen, y, 174, 9, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.text('Artículo', margen + 2, y + 6);
+        doc.text('Cant.', 126, y + 6);
+        doc.text('Precio', 145, y + 6);
+        doc.text('Subtotal', 169, y + 6, { align: 'right' });
+        y += 14;
+        doc.setFont('helvetica', 'normal');
+        for (const item of pedido.detalles || []) {
+            const nombre = doc.splitTextToSize(String(item.nombre_producto || 'Producto'), 98);
+            const alto = Math.max(8, nombre.length * 5);
+            if (y + alto > 260) {
+                doc.addPage();
+                y = 22;
+            }
+            doc.text(nombre, margen + 2, y);
+            doc.text(String(Number(item.cantidad)), 126, y);
+            doc.text(formatearMoneda(item.precio_unitario), 145, y);
+            doc.text(formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad)), 169, y, { align: 'right' });
+            y += alto;
+            doc.setDrawColor(225, 230, 239);
+            doc.line(margen, y - 2, 192, y - 2);
+        }
+        y += 6;
+        if (y > 270) {
+            doc.addPage();
+            y = 24;
+        }
+        const estado = String(pedido.estado || 'pendiente');
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Estado: ${estado[0].toUpperCase()}${estado.slice(1)}`, margen, y);
+        doc.setFontSize(14);
+        doc.text(`Total: ${formatearMoneda(pedido.total)}`, 192, y + 8, { align: 'right' });
+        doc.save(`ticket-pedido-${Number(pedido.id_pedido)}.pdf`);
+    } catch (error) {
+        console.error('No se pudo generar el ticket:', error);
+        mostrarToast('No se pudo generar el ticket PDF.', 'error');
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Descargar Ticket';
+        }
+    }
+}
+
+function formatearFechaPedido(value) {
+    const fecha = new Date(value);
+    return Number.isNaN(fecha.getTime())
+        ? 'Fecha no disponible'
+        : fecha.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function formatearMoneda(value) {
+    return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'USD' }).format(Number(value) || 0);
 }
 
 function cerrarSesion() {
@@ -498,6 +691,18 @@ function renderCarrito() {
 
 async function enviarPedidoWhatsApp() {
     if (carrito.length === 0) return mostrarToast('Agrega al menos un producto al carrito.', 'error');
+    const token = sessionStorage.getItem('easyproduct_token');
+    const usuario = obtenerSesion();
+    if (!token || !usuario) {
+        sessionStorage.setItem('easyproduct_checkout_redirect', 'true');
+        sessionStorage.setItem('easyproduct_login_notice', 'Inicia sesión o regístrate para finalizar tu compra. Tu carrito se conservará.');
+        if (!token) sessionStorage.removeItem('easyproduct_usuario');
+        window.location.href = 'login.html';
+        return;
+    }
+    if (usuario.rol !== 'cliente') {
+        return mostrarToast('Solo una cuenta de cliente puede finalizar una compra.', 'error');
+    }
     const nombre = document.getElementById('clienteNombre').value.trim();
     const nombreInput = document.getElementById('clienteNombre');
     nombreInput.classList.toggle('input-invalid', !nombre);
@@ -514,16 +719,23 @@ async function enviarPedidoWhatsApp() {
     // 1. Guardar el pedido en MySQL local
     let idPedido = '';
     try {
-        const token = sessionStorage.getItem('easyproduct_token');
         const res = await fetch('/api/pedidos', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {})
+                Authorization: `Bearer ${token}`
             },
             body: JSON.stringify({ nombre_cliente: nombre, telefono_cliente: telefono, direccion_entrega: direccion, items: carrito, total })
         });
         const data = await res.json();
+        if (res.status === 401) {
+            sessionStorage.setItem('easyproduct_checkout_redirect', 'true');
+            sessionStorage.setItem('easyproduct_login_notice', 'Tu sesión expiró. Inicia sesión para finalizar la compra; tu carrito sigue guardado.');
+            sessionStorage.removeItem('easyproduct_token');
+            sessionStorage.removeItem('easyproduct_usuario');
+            window.location.href = 'login.html';
+            return;
+        }
         if (!res.ok) throw new Error(data.error || 'No se pudo registrar el pedido');
         if (data.id_pedido) idPedido = ` #${data.id_pedido}`;
     } catch (e) {

@@ -209,7 +209,9 @@ app.post('/api/auth/register', async (req, res) => {
             'INSERT INTO usuarios (nombre, email, password_hash, rol, activo) VALUES (?, ?, ?, ?, TRUE)',
             [nombre, email, passwordHash, 'cliente']
         );
-        res.status(201).json({ id_usuario: result.insertId, message: 'Registro creado. Ya puedes iniciar sesión.' });
+        const usuario = { id_usuario: result.insertId, nombre, email, rol: 'cliente' };
+        const token = jwt.sign({ id_usuario: result.insertId }, jwtSecret, { expiresIn: '8h' });
+        res.status(201).json({ id_usuario: result.insertId, token, usuario, message: 'Cuenta creada correctamente.' });
     } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ese email ya está registrado' });
         console.error('Error al registrar usuario:', error);
@@ -563,30 +565,19 @@ app.delete('/api/productos/:id', authenticate, requireAdmin, async (req, res) =>
     }
 });
 
-// 5. PEDIDOS: Recalcula precios reales desde la BD en el servidor
-app.post('/api/pedidos', async (req, res) => {
+// 5. PEDIDOS: Requiere cliente autenticado y recalcula precios desde la BD.
+app.post('/api/pedidos', authenticate, async (req, res) => {
     let conn;
     try {
-        const authorization = req.headers.authorization || '';
-        let usuario = null;
-        if (authorization) {
-            const [scheme, token] = authorization.split(' ');
-            if (scheme !== 'Bearer' || !token) return res.status(401).json({ error: 'Token inválido' });
-            const payload = jwt.verify(token, jwtSecret);
-            const [users] = await pool.query(
-                'SELECT id_usuario, nombre, rol FROM usuarios WHERE id_usuario = ? AND activo = TRUE',
-                [payload.id_usuario]
-            );
-            if (users.length === 0) return res.status(401).json({ error: 'Sesión inválida o usuario inactivo' });
-            usuario = users[0];
-            if (usuario.rol !== 'cliente') return res.status(403).json({ error: 'Solo los clientes pueden asociar pedidos a su cuenta' });
+        const usuario = req.user;
+        if (usuario.rol !== 'cliente') {
+            return res.status(403).json({ error: 'Solo los clientes pueden registrar pedidos' });
         }
 
-        const { nombre_cliente, telefono_cliente, direccion_entrega, notas, items } = req.body;
+        const { telefono_cliente, direccion_entrega, notas, items } = req.body;
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ error: 'El pedido debe incluir al menos un producto' });
         }
-        if (!usuario && !nombre_cliente) return res.status(400).json({ error: 'El nombre del cliente es obligatorio' });
 
         const cantidadesPorProducto = new Map();
         for (const item of items) {
@@ -664,8 +655,8 @@ app.post('/api/pedidos', async (req, res) => {
             `INSERT INTO pedidos (id_usuario, nombre_cliente, telefono_cliente, direccion_entrega, notas, total) 
              VALUES (?, ?, ?, ?, ?, ?)`,
             [
-                usuario ? usuario.id_usuario : null,
-                usuario ? usuario.nombre : String(nombre_cliente).trim(),
+                usuario.id_usuario,
+                usuario.nombre,
                 telefono_cliente ? String(telefono_cliente).trim() : null,
                 direccion_entrega ? String(direccion_entrega).trim() : null,
                 notas ? String(notas).trim() : null,
@@ -692,13 +683,108 @@ app.post('/api/pedidos', async (req, res) => {
                 console.error('No se pudo revertir la transacción del pedido:', rollbackError);
             }
         }
-        if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
-            return res.status(401).json({ error: 'Token inválido o expirado' });
-        }
         console.error('Error al registrar pedido:', error);
         res.status(500).json({ error: 'Error al registrar pedido' });
     } finally {
         if (conn) conn.release();
+    }
+});
+
+app.get('/api/mis-pedidos', authenticate, async (req, res) => {
+    if (req.user.rol !== 'cliente') {
+        return res.status(403).json({ error: 'El historial de pedidos está disponible para cuentas de cliente' });
+    }
+    try {
+        const [pedidos] = await pool.query(
+            `SELECT id_pedido, id_usuario, nombre_cliente, telefono_cliente,
+                    direccion_entrega, fecha_pedido, estado, total
+             FROM pedidos
+             WHERE id_usuario = ?
+             ORDER BY fecha_pedido DESC`,
+            [req.user.id_usuario]
+        );
+        if (!pedidos.length) return res.json([]);
+
+        const [detalles] = await pool.query(
+            `SELECT d.id_pedido, d.id_producto, d.nombre_producto, d.cantidad,
+                    d.precio_unitario, (d.precio_unitario * d.cantidad) AS subtotal
+             FROM detalle_pedidos d
+             INNER JOIN pedidos p ON p.id_pedido = d.id_pedido
+             WHERE p.id_usuario = ?
+             ORDER BY p.fecha_pedido DESC, d.id_producto ASC`,
+            [req.user.id_usuario]
+        );
+        const detallesPorPedido = new Map();
+        for (const detalle of detalles) {
+            if (!detallesPorPedido.has(detalle.id_pedido)) detallesPorPedido.set(detalle.id_pedido, []);
+            detallesPorPedido.get(detalle.id_pedido).push(detalle);
+        }
+        res.json(pedidos.map(pedido => ({
+            ...pedido,
+            detalles: detallesPorPedido.get(pedido.id_pedido) || []
+        })));
+    } catch (error) {
+        console.error('Error al obtener los pedidos del cliente:', error);
+        res.status(500).json({ error: 'No se pudieron cargar tus pedidos' });
+    }
+});
+
+app.get('/api/admin/reportes/ventas', authenticate, requireAdmin, async (req, res) => {
+    const { inicio, fin } = req.query;
+    const fechaValida = value => {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const fecha = new Date(`${value}T00:00:00.000Z`);
+        return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === value;
+    };
+    if (!fechaValida(inicio) || !fechaValida(fin)) {
+        return res.status(400).json({ error: 'Indica un rango de fechas válido en formato YYYY-MM-DD' });
+    }
+    if (inicio > fin) {
+        return res.status(400).json({ error: 'La fecha inicial no puede ser posterior a la fecha final' });
+    }
+
+    try {
+        const [pedidos] = await pool.query(
+            `SELECT id_pedido, fecha_pedido, nombre_cliente, telefono_cliente,
+                    direccion_entrega, estado, total
+             FROM pedidos
+             WHERE fecha_pedido >= ? AND fecha_pedido < DATE_ADD(?, INTERVAL 1 DAY)
+             ORDER BY fecha_pedido DESC`,
+            [inicio, fin]
+        );
+        const [detalles] = await pool.query(
+            `SELECT d.id_pedido, d.id_producto, d.nombre_producto, d.cantidad,
+                    d.precio_unitario, (d.precio_unitario * d.cantidad) AS subtotal
+             FROM detalle_pedidos d
+             INNER JOIN pedidos p ON p.id_pedido = d.id_pedido
+             WHERE p.fecha_pedido >= ? AND p.fecha_pedido < DATE_ADD(?, INTERVAL 1 DAY)
+             ORDER BY p.fecha_pedido DESC, d.id_producto ASC`,
+            [inicio, fin]
+        );
+        const detallesPorPedido = new Map();
+        for (const detalle of detalles) {
+            if (!detallesPorPedido.has(detalle.id_pedido)) detallesPorPedido.set(detalle.id_pedido, []);
+            detallesPorPedido.get(detalle.id_pedido).push(detalle);
+        }
+        const pedidosConDetalles = pedidos.map(pedido => ({
+            ...pedido,
+            detalles: detallesPorPedido.get(pedido.id_pedido) || []
+        }));
+        const pedidosNoCancelados = pedidosConDetalles.filter(pedido => pedido.estado !== 'cancelado');
+        const totalVendido = pedidosNoCancelados.reduce((total, pedido) => total + Number(pedido.total || 0), 0);
+        const pedidosCompletados = pedidosConDetalles.filter(pedido => pedido.estado === 'entregado').length;
+
+        res.json({
+            inicio,
+            fin,
+            total_vendido: totalVendido,
+            pedidos_completados: pedidosCompletados,
+            ticket_promedio: pedidosNoCancelados.length ? totalVendido / pedidosNoCancelados.length : 0,
+            pedidos: pedidosConDetalles
+        });
+    } catch (error) {
+        console.error('Error al generar el reporte de ventas:', error);
+        res.status(500).json({ error: 'No se pudo generar el reporte de ventas' });
     }
 });
 

@@ -45,6 +45,33 @@ window.cargarIdentidadEmpresa = function (forzar = false) {
     return identidadEmpresaPromise;
 };
 
+window.cargarLogoEmpresaPdf = async function () {
+    const empresa = await window.cargarIdentidadEmpresa();
+    if (!empresa.logo_url) return null;
+
+    const response = await fetch(empresa.logo_url);
+    if (!response.ok) throw new Error('No se pudo descargar el logo');
+    const objectUrl = URL.createObjectURL(await response.blob());
+    try {
+        const image = new Image();
+        await new Promise((resolve, reject) => {
+            image.onload = resolve;
+            image.onerror = () => reject(new Error('El logo no es una imagen válida'));
+            image.src = objectUrl;
+        });
+        const scale = Math.min(1, 600 / image.naturalWidth, 240 / image.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('No se pudo preparar el logo para el PDF');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png');
+    } finally {
+        URL.revokeObjectURL(objectUrl);
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     if (!document.body.classList.contains('admin-page')) {
         window.cargarIdentidadEmpresa().catch(error => {

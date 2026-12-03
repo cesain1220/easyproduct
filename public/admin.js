@@ -4,6 +4,7 @@ let listaPedidos = [];
 let imagenSeleccionadaUrl = null;
 let logoSeleccionadoUrl = null;
 let identidadActual = { nombre_empresa: 'EASYPRODUCT', logo_url: null };
+let reporteVentas = null;
 const tokenAdmin = sessionStorage.getItem('easyproduct_token');
 const placeholderImage = 'https://via.placeholder.com/480x360?text=Vista+previa';
 const productModal = document.getElementById('productModal');
@@ -22,6 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('adminUser').textContent = data.usuario.nombre;
         await cargarDatosAdmin();
         await cargarIdentidadAdmin();
+        inicializarFechasReporte();
+        await cargarReporteVentas();
     } catch (error) {
         console.error('No se pudo validar la sesión administrativa:', error);
         window.location.replace('login.html');
@@ -32,6 +35,7 @@ document.getElementById('openProductModal').addEventListener('click', () => abri
 document.getElementById('openCategoryModal').addEventListener('click', () => abrirModalCategoria());
 document.getElementById('productsTab').addEventListener('click', () => cambiarPestana('products'));
 document.getElementById('ordersTab').addEventListener('click', () => cambiarPestana('orders'));
+document.getElementById('reportsTab').addEventListener('click', () => cambiarPestana('reports'));
 document.getElementById('productSearch').addEventListener('input', renderTablaProductos);
 document.getElementById('categoryFilter').addEventListener('change', renderTablaProductos);
 document.getElementById('imagen').addEventListener('change', previsualizarImagen);
@@ -40,6 +44,12 @@ document.getElementById('categoryForm').addEventListener('submit', guardarCatego
 document.getElementById('companyForm').addEventListener('submit', guardarIdentidadEmpresa);
 document.getElementById('companyLogoInput').addEventListener('change', previsualizarLogoEmpresa);
 document.getElementById('removeCompanyLogo').addEventListener('click', quitarLogoEmpresa);
+document.getElementById('salesReportForm').addEventListener('submit', event => {
+    event.preventDefault();
+    cargarReporteVentas();
+});
+document.getElementById('exportSalesPdf').addEventListener('click', exportarReportePdf);
+document.getElementById('exportSalesCsv').addEventListener('click', exportarReporteCsv);
 
 document.querySelectorAll('[data-close-modal]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());
@@ -296,13 +306,198 @@ function renderTablaPedidos() {
 
 function cambiarPestana(tab) {
     const mostrarProductos = tab === 'products';
+    const mostrarPedidos = tab === 'orders';
+    const mostrarReportes = tab === 'reports';
     document.getElementById('productsTab').classList.toggle('active', mostrarProductos);
     document.getElementById('productsTab').setAttribute('aria-selected', String(mostrarProductos));
-    document.getElementById('ordersTab').classList.toggle('active', !mostrarProductos);
-    document.getElementById('ordersTab').setAttribute('aria-selected', String(!mostrarProductos));
+    document.getElementById('ordersTab').classList.toggle('active', mostrarPedidos);
+    document.getElementById('ordersTab').setAttribute('aria-selected', String(mostrarPedidos));
+    document.getElementById('reportsTab').classList.toggle('active', mostrarReportes);
+    document.getElementById('reportsTab').setAttribute('aria-selected', String(mostrarReportes));
     document.getElementById('productsPanel').hidden = !mostrarProductos;
-    document.getElementById('ordersPanel').hidden = mostrarProductos;
+    document.getElementById('ordersPanel').hidden = !mostrarPedidos;
+    document.getElementById('reportsPanel').hidden = !mostrarReportes;
     document.getElementById('productSearch').closest('.admin-toolbar').classList.toggle('is-hidden', !mostrarProductos);
+}
+
+function inicializarFechasReporte() {
+    const hoy = new Date();
+    const formatoLocal = fecha => [
+        fecha.getFullYear(),
+        String(fecha.getMonth() + 1).padStart(2, '0'),
+        String(fecha.getDate()).padStart(2, '0')
+    ].join('-');
+    document.getElementById('reportStart').value = formatoLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    document.getElementById('reportEnd').value = formatoLocal(hoy);
+}
+
+async function cargarReporteVentas() {
+    const inicio = document.getElementById('reportStart').value;
+    const fin = document.getElementById('reportEnd').value;
+    const tbody = document.getElementById('salesReportTableBody');
+    const button = document.getElementById('filterSalesReport');
+    if (!inicio || !fin || inicio > fin) {
+        mostrarToast('Selecciona un rango de fechas válido.', 'error');
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Cargando...';
+    document.getElementById('exportSalesPdf').disabled = true;
+    document.getElementById('exportSalesCsv').disabled = true;
+    tbody.innerHTML = '<tr class="empty-row"><td class="table-empty" colspan="6">Cargando reporte...</td></tr>';
+    reporteVentas = null;
+    try {
+        const query = new URLSearchParams({ inicio, fin });
+        const response = await adminFetch(`/api/admin/reportes/ventas?${query.toString()}`);
+        reporteVentas = await leerRespuesta(response);
+        renderReporteVentas();
+        document.getElementById('exportSalesPdf').disabled = false;
+        document.getElementById('exportSalesCsv').disabled = false;
+    } catch (error) {
+        console.error('No se pudo cargar el reporte de ventas:', error);
+        tbody.innerHTML = `<tr class="empty-row"><td class="table-empty" colspan="6">${escaparHtml(error.message)}</td></tr>`;
+        mostrarToast(error.message, 'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Filtrar';
+    }
+}
+
+function renderReporteVentas() {
+    document.getElementById('reportRevenue').textContent = formatearMoneda(reporteVentas.total_vendido);
+    document.getElementById('reportCompleted').textContent = Number(reporteVentas.pedidos_completados);
+    document.getElementById('reportAverage').textContent = formatearMoneda(reporteVentas.ticket_promedio);
+    const tbody = document.getElementById('salesReportTableBody');
+    if (!reporteVentas.pedidos.length) {
+        tbody.innerHTML = '<tr class="empty-row"><td class="table-empty" colspan="6">No hay pedidos en este periodo.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = reporteVentas.pedidos.map(pedido => {
+        const estado = ['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(pedido.estado)
+            ? pedido.estado
+            : 'pendiente';
+        const productos = (pedido.detalles || []).map(item =>
+            `${Number(item.cantidad)} × ${escaparHtml(item.nombre_producto)}`
+        ).join('<br>');
+        return `
+            <tr>
+                <td data-label="# Pedido">#${Number(pedido.id_pedido)}</td>
+                <td data-label="Fecha">${escaparHtml(formatearFechaReporte(pedido.fecha_pedido))}</td>
+                <td data-label="Cliente">${escaparHtml(pedido.nombre_cliente || 'Cliente')}</td>
+                <td data-label="Productos">${productos || '—'}</td>
+                <td data-label="Total" class="price-cell">${formatearMoneda(pedido.total)}</td>
+                <td data-label="Estado"><span class="order-state status-${estado}">${estado[0].toUpperCase()}${estado.slice(1)}</span></td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function exportarReportePdf() {
+    if (!reporteVentas) return;
+    const JsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (!JsPDF) return mostrarToast('No se pudo cargar el generador de PDF.', 'error');
+    const button = document.getElementById('exportSalesPdf');
+    button.disabled = true;
+    try {
+        const empresa = await window.cargarIdentidadEmpresa();
+        let logoData = null;
+        if (empresa.logo_url) {
+            try {
+                logoData = await window.cargarLogoEmpresaPdf();
+            } catch (error) {
+                console.warn('No se pudo incluir el logo en el reporte:', error);
+            }
+        }
+        const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        if (logoData) doc.addImage(logoData, 'PNG', 14, 9, 30, 18);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text(empresa.nombre_empresa || 'EASYPRODUCT', logoData ? 50 : 14, 18);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text('Reporte ejecutivo de ventas', 14, 31);
+        doc.text(`Periodo: ${reporteVentas.inicio} a ${reporteVentas.fin}`, 14, 37);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Total vendido: ${formatearMoneda(reporteVentas.total_vendido)}`, 160, 18);
+        doc.text(`Completados: ${Number(reporteVentas.pedidos_completados)}`, 220, 18);
+        doc.text(`Ticket promedio: ${formatearMoneda(reporteVentas.ticket_promedio)}`, 160, 25);
+        doc.autoTable({
+            startY: 43,
+            head: [['Pedido', 'Fecha', 'Cliente', 'Productos', 'Total', 'Estado']],
+            body: reporteVentas.pedidos.map(pedido => [
+                `#${Number(pedido.id_pedido)}`,
+                formatearFechaReporte(pedido.fecha_pedido),
+                pedido.nombre_cliente || 'Cliente',
+                (pedido.detalles || []).map(item =>
+                    `${Number(item.cantidad)} × ${item.nombre_producto} (${formatearMoneda(item.subtotal)})`
+                ).join('\n') || '—',
+                formatearMoneda(pedido.total),
+                String(pedido.estado || 'pendiente')
+            ]),
+            styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak' },
+            headStyles: { fillColor: [49, 87, 213] },
+            alternateRowStyles: { fillColor: [247, 249, 253] },
+            columnStyles: { 0: { cellWidth: 18 }, 1: { cellWidth: 35 }, 2: { cellWidth: 43 }, 3: { cellWidth: 112 }, 4: { cellWidth: 29 }, 5: { cellWidth: 28 } },
+            didParseCell: data => {
+                if (data.section === 'body' && data.column.index === 5 && data.cell.raw === 'cancelado') {
+                    data.cell.styles.textColor = [185, 28, 28];
+                }
+            }
+        });
+        doc.save(`reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}.pdf`);
+    } catch (error) {
+        console.error('No se pudo exportar el reporte PDF:', error);
+        mostrarToast('No se pudo exportar el reporte PDF.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function exportarReporteCsv() {
+    if (!reporteVentas) return;
+    const encabezados = ['Pedido', 'Fecha y hora', 'Cliente', 'Teléfono', 'Dirección', 'Producto', 'Cantidad', 'Precio unitario', 'Subtotal', 'Estado', 'Total del pedido'];
+    const filas = [encabezados];
+    for (const pedido of reporteVentas.pedidos) {
+        const detalles = pedido.detalles && pedido.detalles.length ? pedido.detalles : [null];
+        for (const item of detalles) {
+            filas.push([
+                `#${Number(pedido.id_pedido)}`,
+                formatearFechaReporte(pedido.fecha_pedido),
+                pedido.nombre_cliente || 'Cliente',
+                pedido.telefono_cliente || '',
+                pedido.direccion_entrega || '',
+                item ? item.nombre_producto : '',
+                item ? Number(item.cantidad) : '',
+                item ? Number(item.precio_unitario) : '',
+                item ? Number(item.subtotal) : '',
+                pedido.estado || 'pendiente',
+                Number(pedido.total)
+            ]);
+        }
+    }
+    const csv = `\uFEFF${filas.map(fila => fila.map(valor => escaparCsv(valor)).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escaparCsv(value) {
+    let text = String(value ?? '');
+    if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+}
+
+function formatearFechaReporte(value) {
+    const fecha = new Date(value);
+    return Number.isNaN(fecha.getTime())
+        ? 'Fecha no disponible'
+        : fecha.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function abrirModalProducto(product = null) {

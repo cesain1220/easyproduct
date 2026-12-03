@@ -130,8 +130,19 @@
             </div>
         </div>
     </dialog>
+    <dialog class="orders-dialog" id="ordersDialog" aria-labelledby="ordersTitle">
+        <div class="orders-modal-header">
+            <div>
+                <p class="eyebrow">TU CUENTA</p>
+                <h2 id="ordersTitle">Mis Pedidos</h2>
+            </div>
+            <button class="lightbox-close" id="closeOrdersDialog" type="button" aria-label="Cerrar pedidos">×</button>
+        </div>
+        <div class="customer-orders-list" id="customerOrdersList"></div>
+    </dialog>
     <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
     <script src="empresa.js"></script>
     <script src="app.js"></script>
 </body>

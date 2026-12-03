@@ -5,6 +5,13 @@ const passwordInput = document.getElementById('authPassword');
 const message = document.getElementById('authMessage');
 let modoRegistro = false;
 
+const notice = sessionStorage.getItem('easyproduct_login_notice');
+if (notice) {
+    message.textContent = notice;
+    message.classList.add('info');
+    sessionStorage.removeItem('easyproduct_login_notice');
+}
+
 document.getElementById('loginTab').addEventListener('click', () => cambiarModo(false));
 document.getElementById('registerTab').addEventListener('click', () => cambiarModo(true));
 document.getElementById('togglePassword').addEventListener('click', () => {
@@ -29,8 +36,8 @@ function cambiarModo(registro) {
         ? 'Regístrate para realizar tus pedidos'
         : 'Inicia sesión para continuar';
     document.getElementById('submitButton').textContent = registro ? 'Crear Cuenta' : 'Iniciar Sesión';
-    message.textContent = '';
-    message.className = 'auth-message';
+    message.textContent = notice || '';
+    message.className = notice ? 'auth-message info' : 'auth-message';
 }
 
 authForm.addEventListener('submit', async (event) => {
@@ -54,16 +61,15 @@ authForm.addEventListener('submit', async (event) => {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'No se pudo completar la solicitud');
-        if (modoRegistro) {
-            cambiarModo(false);
-            document.getElementById('authEmail').value = body.email;
-            message.textContent = data.message;
-            message.classList.add('success');
-        } else {
-            sessionStorage.setItem('easyproduct_token', data.token);
-            sessionStorage.setItem('easyproduct_usuario', JSON.stringify(data.usuario));
-            window.location.href = data.usuario.rol === 'admin' ? 'admin.html' : 'index.html';
+        if (!data.token || !data.usuario) throw new Error('La autenticación no devolvió una sesión válida');
+        sessionStorage.setItem('easyproduct_token', data.token);
+        sessionStorage.setItem('easyproduct_usuario', JSON.stringify(data.usuario));
+        const volverAlCheckout = sessionStorage.getItem('easyproduct_checkout_redirect') === 'true';
+        sessionStorage.removeItem('easyproduct_checkout_redirect');
+        if (volverAlCheckout && data.usuario.rol === 'cliente') {
+            sessionStorage.setItem('easyproduct_checkout_continue', 'true');
         }
+        window.location.href = data.usuario.rol === 'admin' ? 'admin.html' : 'index.html';
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');

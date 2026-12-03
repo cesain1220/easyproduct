@@ -117,6 +117,9 @@
                 <button type="button" class="admin-tab" id="ordersTab" role="tab" aria-selected="false" aria-controls="ordersPanel">
                     Pedidos <span class="tab-count" id="ordersCount">0</span>
                 </button>
+                <button type="button" class="admin-tab" id="reportsTab" role="tab" aria-selected="false" aria-controls="reportsPanel">
+                    Reportes de ventas
+                </button>
             </div>
 
             <section class="tab-panel" id="productsPanel" role="tabpanel" aria-labelledby="productsTab">
@@ -171,6 +174,58 @@
                         </thead>
                         <tbody id="ordersTableBody">
                             <tr class="empty-row"><td class="table-empty" colspan="6">Cargando pedidos...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="tab-panel" id="reportsPanel" role="tabpanel" aria-labelledby="reportsTab" hidden>
+                <div class="table-heading">
+                    <div>
+                        <h3>Reporte de ventas</h3>
+                        <p>Consulta ingresos netos y pedidos por periodo.</p>
+                    </div>
+                </div>
+                <form id="salesReportForm" class="report-filters">
+                    <label>Desde <input type="date" id="reportStart" required></label>
+                    <label>Hasta <input type="date" id="reportEnd" required></label>
+                    <button class="btn btn-primary" type="submit" id="filterSalesReport">Filtrar</button>
+                </form>
+                <div class="report-summary-grid" aria-live="polite">
+                    <article class="report-summary-card">
+                        <span>Total vendido</span>
+                        <strong id="reportRevenue">$0.00</strong>
+                        <small>Excluye pedidos cancelados</small>
+                    </article>
+                    <article class="report-summary-card">
+                        <span>Pedidos completados</span>
+                        <strong id="reportCompleted">0</strong>
+                        <small>Pedidos entregados</small>
+                    </article>
+                    <article class="report-summary-card">
+                        <span>Ticket promedio</span>
+                        <strong id="reportAverage">$0.00</strong>
+                        <small>Por pedido no cancelado</small>
+                    </article>
+                </div>
+                <div class="report-export-actions">
+                    <button class="btn btn-outline" type="button" id="exportSalesPdf" disabled>Exportar PDF</button>
+                    <button class="btn btn-outline" type="button" id="exportSalesCsv" disabled>Exportar Excel (CSV)</button>
+                </div>
+                <div class="table-wrap report-table-scroll">
+                    <table class="admin-table sales-report-table">
+                        <thead>
+                            <tr>
+                                <th scope="col"># Pedido</th>
+                                <th scope="col">Fecha</th>
+                                <th scope="col">Cliente</th>
+                                <th scope="col">Productos</th>
+                                <th scope="col">Total</th>
+                                <th scope="col">Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="salesReportTableBody">
+                            <tr class="empty-row"><td class="table-empty" colspan="6">Selecciona un rango y presiona Filtrar.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -260,6 +315,8 @@
     </dialog>
 
     <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="true"></div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
     <script src="empresa.js"></script>
     <script src="admin.js"></script>
 </body>
