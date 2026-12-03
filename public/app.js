@@ -354,70 +354,115 @@ async function descargarTicketPedido(id) {
             }
         }
 
-        const doc = new JsPDF({ unit: 'mm', format: 'a4' });
-        const margen = 18;
-        let y = 22;
+        const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+        const margen = 15;
+        const anchoPagina = doc.internal.pageSize.getWidth();
+        const altoPagina = doc.internal.pageSize.getHeight();
+        const anchoContenido = anchoPagina - margen * 2;
+        const numeroPedido = `#${String(Number(pedido.id_pedido)).padStart(4, '0')}`;
+        const estado = String(pedido.estado || 'pendiente');
+        const estadoCapitalizado = estado.charAt(0).toUpperCase() + estado.slice(1);
+        const altoLogo = 19;
+        let marcaX = margen;
+        let marcaAncho = anchoContenido;
+        let fondoEncabezado = margen + altoLogo;
+
         if (logoData) {
-            doc.addImage(logoData, 'PNG', margen, y - 5, 28, 18);
-        }
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(18);
-        doc.text(empresa.nombre_empresa || 'EASYPRODUCT', logoData ? margen + 34 : margen, y + 3);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.setTextColor(95, 105, 125);
-        doc.text('Comprobante de compra', margen, 48);
-        doc.setTextColor(25, 35, 55);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(13);
-        doc.text(`Pedido #${String(Number(pedido.id_pedido)).padStart(4, '0')}`, margen, 59);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.text(`Fecha: ${formatearFechaPedido(pedido.fecha_pedido)}`, margen, 67);
-        doc.text(`Cliente: ${pedido.nombre_cliente || 'Cliente'}`, margen, 74);
-        if (pedido.telefono_cliente) doc.text(`Teléfono: ${pedido.telefono_cliente}`, margen, 81);
-        if (pedido.direccion_entrega) {
-            const direccion = doc.splitTextToSize(`Dirección: ${pedido.direccion_entrega}`, 170);
-            doc.text(direccion, margen, pedido.telefono_cliente ? 88 : 81);
-            y = (pedido.telefono_cliente ? 88 : 81) + direccion.length * 5 + 6;
-        } else {
-            y = pedido.telefono_cliente ? 93 : 86;
+            const dimensiones = doc.getImageProperties(logoData);
+            const escala = Math.min(25 / dimensiones.width, altoLogo / dimensiones.height);
+            const logoAncho = dimensiones.width * escala;
+            const logoAlto = dimensiones.height * escala;
+            doc.addImage(logoData, 'PNG', margen, margen, logoAncho, logoAlto);
+            marcaX = margen + 30;
+            marcaAncho = anchoContenido - 30;
         }
 
-        doc.setFillColor(239, 243, 251);
-        doc.rect(margen, y, 174, 9, 'F');
         doc.setFont('helvetica', 'bold');
-        doc.text('Artículo', margen + 2, y + 6);
-        doc.text('Cant.', 126, y + 6);
-        doc.text('Precio', 145, y + 6);
-        doc.text('Subtotal', 169, y + 6, { align: 'right' });
-        y += 14;
-        doc.setFont('helvetica', 'normal');
-        for (const item of pedido.detalles || []) {
-            const nombre = doc.splitTextToSize(String(item.nombre_producto || 'Producto'), 98);
-            const alto = Math.max(8, nombre.length * 5);
-            if (y + alto > 260) {
-                doc.addPage();
-                y = 22;
+        doc.setFontSize(16);
+        const nombreEmpresa = doc.splitTextToSize(empresa.nombre_empresa || 'EASYPRODUCT', marcaAncho);
+        doc.text(nombreEmpresa, marcaX, margen + 7);
+        fondoEncabezado = Math.max(fondoEncabezado, margen + 7 + nombreEmpresa.length * 6);
+
+        const tituloY = fondoEncabezado + 7;
+        doc.setFontSize(10);
+        doc.setTextColor(91, 101, 120);
+        doc.text('COMPROBANTE DE PEDIDO', margen, tituloY);
+        doc.setDrawColor(220, 225, 233);
+        doc.line(margen, tituloY + 5, anchoPagina - margen, tituloY + 5);
+
+        let y = tituloY + 13;
+        const escribirDato = (etiqueta, valor) => {
+            const textoEtiqueta = `${etiqueta}:`;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            const anchoEtiqueta = doc.getTextWidth(textoEtiqueta) + 2;
+            doc.text(textoEtiqueta, margen, y);
+            doc.setFont('helvetica', 'normal');
+            const lineas = doc.splitTextToSize(
+                String(valor || '—'),
+                anchoContenido - anchoEtiqueta
+            );
+            doc.text(lineas, margen + anchoEtiqueta, y);
+            y += Math.max(4.5, lineas.length * 4.5) + 2.5;
+        };
+
+        escribirDato('Pedido', numeroPedido);
+        escribirDato('Fecha y hora', formatearFechaPedido(pedido.fecha_pedido));
+        escribirDato('Estado', estadoCapitalizado);
+        escribirDato('Cliente', pedido.nombre_cliente || 'Cliente');
+        if (pedido.telefono_cliente) escribirDato('Teléfono', pedido.telefono_cliente);
+        if (pedido.direccion_entrega) escribirDato('Dirección', pedido.direccion_entrega);
+
+        doc.setDrawColor(220, 225, 233);
+        doc.line(margen, y + 1, anchoPagina - margen, y + 1);
+        const detalles = pedido.detalles || [];
+        doc.autoTable({
+            startY: y + 5,
+            margin: { left: margen, right: margen, top: margen, bottom: margen },
+            head: [['Cant.', 'Producto', 'P. Unit.', 'Subtotal']],
+            body: detalles.map(item => [
+                String(Number(item.cantidad)),
+                String(item.nombre_producto || 'Producto'),
+                formatearMoneda(item.precio_unitario),
+                formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad))
+            ]),
+            theme: 'striped',
+            styles: {
+                font: 'helvetica',
+                fontSize: 8,
+                cellPadding: 2.5,
+                overflow: 'linebreak',
+                valign: 'middle',
+                textColor: [39, 48, 64]
+            },
+            headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold' },
+            alternateRowStyles: { fillColor: [246, 248, 251] },
+            columnStyles: {
+                0: { cellWidth: 14, halign: 'center' },
+                1: { cellWidth: 56, halign: 'left' },
+                2: { cellWidth: 23, halign: 'right' },
+                3: { cellWidth: 25, halign: 'right' }
             }
-            doc.text(nombre, margen + 2, y);
-            doc.text(String(Number(item.cantidad)), 126, y);
-            doc.text(formatearMoneda(item.precio_unitario), 145, y);
-            doc.text(formatearMoneda(Number(item.subtotal) || Number(item.precio_unitario) * Number(item.cantidad)), 169, y, { align: 'right' });
-            y += alto;
-            doc.setDrawColor(225, 230, 239);
-            doc.line(margen, y - 2, 192, y - 2);
-        }
-        y += 6;
-        if (y > 270) {
+        });
+
+        let totalY = (doc.lastAutoTable && doc.lastAutoTable.finalY ? doc.lastAutoTable.finalY : y + 5) + 10;
+        if (totalY + 22 > altoPagina - margen) {
             doc.addPage();
-            y = 24;
+            totalY = margen + 8;
         }
-        const estado = String(pedido.estado || 'pendiente');
+        doc.setDrawColor(203, 211, 223);
+        doc.line(margen, totalY - 5, anchoPagina - margen, totalY - 5);
         doc.setFont('helvetica', 'bold');
-        doc.text(`Estado: ${estado[0].toUpperCase()}${estado.slice(1)}`, margen, y);
-        doc.setFontSize(14);
-        doc.text(`Total: ${formatearMoneda(pedido.total)}`, 192, y + 8, { align: 'right' });
+        doc.setFontSize(10);
+        doc.setTextColor(91, 101, 120);
+        doc.text('TOTAL PAGADO', anchoPagina - margen, totalY + 2, { align: 'right' });
+        doc.setFontSize(17);
+        doc.setTextColor(26, 38, 58);
+        doc.text(formatearMoneda(pedido.total), anchoPagina - margen, totalY + 10, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(91, 101, 120);
+        doc.text('Gracias por tu compra.', anchoPagina / 2, totalY + 19, { align: 'center' });
         doc.save(`ticket-pedido-${Number(pedido.id_pedido)}.pdf`);
     } catch (error) {
         console.error('No se pudo generar el ticket:', error);

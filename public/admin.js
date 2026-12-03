@@ -49,7 +49,6 @@ document.getElementById('salesReportForm').addEventListener('submit', event => {
     cargarReporteVentas();
 });
 document.getElementById('exportSalesPdf').addEventListener('click', exportarReportePdf);
-document.getElementById('exportSalesCsv').addEventListener('click', exportarReporteCsv);
 
 document.querySelectorAll('[data-close-modal]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());
@@ -344,7 +343,6 @@ async function cargarReporteVentas() {
     button.disabled = true;
     button.textContent = 'Cargando...';
     document.getElementById('exportSalesPdf').disabled = true;
-    document.getElementById('exportSalesCsv').disabled = true;
     tbody.innerHTML = '<tr class="empty-row"><td class="table-empty" colspan="6">Cargando reporte...</td></tr>';
     reporteVentas = null;
     try {
@@ -353,7 +351,6 @@ async function cargarReporteVentas() {
         reporteVentas = await leerRespuesta(response);
         renderReporteVentas();
         document.getElementById('exportSalesPdf').disabled = false;
-        document.getElementById('exportSalesCsv').disabled = false;
     } catch (error) {
         console.error('No se pudo cargar el reporte de ventas:', error);
         tbody.innerHTML = `<tr class="empty-row"><td class="table-empty" colspan="6">${escaparHtml(error.message)}</td></tr>`;
@@ -414,42 +411,142 @@ async function exportarReportePdf() {
                 console.warn('No se pudo incluir el logo en el reporte:', error);
             }
         }
-        const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-        if (logoData) doc.addImage(logoData, 'PNG', 14, 9, 30, 18);
+        const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
+        const margen = 15;
+        const anchoPagina = doc.internal.pageSize.getWidth();
+        const altoPagina = doc.internal.pageSize.getHeight();
+        const derecha = anchoPagina - margen;
+        let nombreX = margen;
+        let nombreAncho = 104;
+
+        if (logoData) {
+            const dimensiones = doc.getImageProperties(logoData);
+            const escala = Math.min(27 / dimensiones.width, 19 / dimensiones.height);
+            const logoAncho = dimensiones.width * escala;
+            const logoAlto = dimensiones.height * escala;
+            doc.addImage(logoData, 'PNG', margen, margen, logoAncho, logoAlto);
+            nombreX = margen + 33;
+            nombreAncho = 104 - 33;
+        }
+
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(18);
-        doc.text(empresa.nombre_empresa || 'EASYPRODUCT', logoData ? 50 : 14, 18);
+        doc.setFontSize(15);
+        const nombreEmpresa = doc.splitTextToSize(empresa.nombre_empresa || 'EASYPRODUCT', nombreAncho);
+        doc.text(nombreEmpresa, nombreX, margen + 8);
+
+        doc.setFontSize(16);
+        doc.text('REPORTE DE VENTAS', derecha, margen + 3, { align: 'right' });
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.text('Reporte ejecutivo de ventas', 14, 31);
-        doc.text(`Periodo: ${reporteVentas.inicio} a ${reporteVentas.fin}`, 14, 37);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`Total vendido: ${formatearMoneda(reporteVentas.total_vendido)}`, 160, 18);
-        doc.text(`Completados: ${Number(reporteVentas.pedidos_completados)}`, 220, 18);
-        doc.text(`Ticket promedio: ${formatearMoneda(reporteVentas.ticket_promedio)}`, 160, 25);
+        doc.setFontSize(9);
+        const fechaInicio = formatearFechaCortaReporte(reporteVentas.inicio);
+        const fechaFin = formatearFechaCortaReporte(reporteVentas.fin);
+        doc.text(`Desde: ${fechaInicio} — Hasta: ${fechaFin}`, derecha, margen + 10, { align: 'right' });
+        doc.text(
+            `Generado: ${new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}`,
+            derecha,
+            margen + 16,
+            { align: 'right' }
+        );
+
+        const separadorY = margen + 24;
+        doc.setDrawColor(218, 224, 233);
+        doc.line(margen, separadorY, derecha, separadorY);
+
+        const pedidos = reporteVentas.pedidos || [];
+        const pedidosValidos = pedidos.filter(pedido => pedido.estado !== 'cancelado').length;
+        const tarjetasY = separadorY + 6;
+        const tarjetaAlto = 25;
+        const espacioTarjetas = 5;
+        const tarjetaAncho = (anchoPagina - margen * 2 - espacioTarjetas * 2) / 3;
+        const tarjetas = [
+            { titulo: 'INGRESOS NETOS', valor: formatearMoneda(reporteVentas.total_vendido) },
+            { titulo: 'PEDIDOS VÁLIDOS / TOTALES', valor: `${pedidosValidos} / ${pedidos.length}` },
+            { titulo: 'TICKET PROMEDIO', valor: formatearMoneda(reporteVentas.ticket_promedio) }
+        ];
+
+        tarjetas.forEach((tarjeta, index) => {
+            const x = margen + index * (tarjetaAncho + espacioTarjetas);
+            doc.setFillColor(247, 249, 252);
+            doc.setDrawColor(224, 229, 237);
+            doc.roundedRect(x, tarjetasY, tarjetaAncho, tarjetaAlto, 2, 2, 'FD');
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(91, 101, 120);
+            doc.text(tarjeta.titulo, x + 5, tarjetasY + 8);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(13);
+            doc.setTextColor(31, 41, 55);
+            doc.text(tarjeta.valor, x + 5, tarjetasY + 18);
+        });
+
+        const estadosValidos = ['pendiente', 'confirmado', 'entregado', 'cancelado'];
+        const totalNeto = Number(reporteVentas.total_vendido) || 0;
         doc.autoTable({
-            startY: 43,
-            head: [['Pedido', 'Fecha', 'Cliente', 'Productos', 'Total', 'Estado']],
-            body: reporteVentas.pedidos.map(pedido => [
-                `#${Number(pedido.id_pedido)}`,
-                formatearFechaReporte(pedido.fecha_pedido),
-                pedido.nombre_cliente || 'Cliente',
-                (pedido.detalles || []).map(item =>
-                    `${Number(item.cantidad)} × ${item.nombre_producto} (${formatearMoneda(item.subtotal)})`
-                ).join('\n') || '—',
-                formatearMoneda(pedido.total),
-                String(pedido.estado || 'pendiente')
-            ]),
-            styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, overflow: 'linebreak' },
-            headStyles: { fillColor: [49, 87, 213] },
-            alternateRowStyles: { fillColor: [247, 249, 253] },
-            columnStyles: { 0: { cellWidth: 18 }, 1: { cellWidth: 35 }, 2: { cellWidth: 43 }, 3: { cellWidth: 112 }, 4: { cellWidth: 29 }, 5: { cellWidth: 28 } },
+            startY: tarjetasY + tarjetaAlto + 7,
+            margin: { top: 15, right: margen, bottom: 15, left: margen },
+            head: [['# Pedido', 'Fecha', 'Cliente', 'Productos / Detalle', 'Estado', 'Total']],
+            body: pedidos.map(pedido => {
+                const estado = estadosValidos.includes(pedido.estado) ? pedido.estado : 'pendiente';
+                const estadoCapitalizado = estado.charAt(0).toUpperCase() + estado.slice(1);
+                const detalle = (pedido.detalles || []).map(item =>
+                    `${Number(item.cantidad)} × ${item.nombre_producto || 'Producto'} — ${formatearMoneda(item.subtotal)}`
+                ).join('\n') || '—';
+                return [
+                    `#${String(Number(pedido.id_pedido)).padStart(4, '0')}`,
+                    formatearFechaReporte(pedido.fecha_pedido),
+                    pedido.nombre_cliente || 'Cliente',
+                    detalle,
+                    estadoCapitalizado,
+                    formatearMoneda(pedido.total)
+                ];
+            }),
+            foot: [[
+                { content: 'Total General del Periodo', colSpan: 5, styles: { halign: 'right' } },
+                formatearMoneda(totalNeto)
+            ]],
+            showFoot: 'lastPage',
+            theme: 'striped',
+            styles: {
+                font: 'helvetica',
+                fontSize: 8,
+                cellPadding: 2.5,
+                overflow: 'linebreak',
+                valign: 'middle',
+                textColor: [39, 48, 64],
+                lineColor: [226, 231, 238],
+                lineWidth: 0.1
+            },
+            headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold' },
+            footStyles: { fillColor: [235, 239, 246], textColor: [31, 41, 55], fontStyle: 'bold' },
+            alternateRowStyles: { fillColor: [247, 249, 252] },
+            columnStyles: {
+                0: { cellWidth: 18 },
+                1: { cellWidth: 30 },
+                2: { cellWidth: 37 },
+                3: { cellWidth: 103.4 },
+                4: { cellWidth: 36 },
+                5: { cellWidth: 25, halign: 'right' }
+            },
             didParseCell: data => {
-                if (data.section === 'body' && data.column.index === 5 && data.cell.raw === 'cancelado') {
+                if (data.section === 'body' && data.column.index === 4 && data.cell.raw === 'Cancelado') {
                     data.cell.styles.textColor = [185, 28, 28];
+                }
+                if (data.section === 'foot' && data.column.index === 5) {
+                    data.cell.styles.halign = 'right';
                 }
             }
         });
+
+        const totalPaginas = doc.getNumberOfPages();
+        for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
+            doc.setPage(pagina);
+            doc.setDrawColor(218, 224, 233);
+            doc.line(margen, altoPagina - 10, derecha, altoPagina - 10);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(112, 121, 137);
+            doc.text(`Página ${pagina} de ${totalPaginas}`, derecha, altoPagina - 5, { align: 'right' });
+        }
         doc.save(`reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}.pdf`);
     } catch (error) {
         console.error('No se pudo exportar el reporte PDF:', error);
@@ -459,50 +556,16 @@ async function exportarReportePdf() {
     }
 }
 
-function exportarReporteCsv() {
-    if (!reporteVentas) return;
-    const encabezados = ['Pedido', 'Fecha y hora', 'Cliente', 'Teléfono', 'Dirección', 'Producto', 'Cantidad', 'Precio unitario', 'Subtotal', 'Estado', 'Total del pedido'];
-    const filas = [encabezados];
-    for (const pedido of reporteVentas.pedidos) {
-        const detalles = pedido.detalles && pedido.detalles.length ? pedido.detalles : [null];
-        for (const item of detalles) {
-            filas.push([
-                `#${Number(pedido.id_pedido)}`,
-                formatearFechaReporte(pedido.fecha_pedido),
-                pedido.nombre_cliente || 'Cliente',
-                pedido.telefono_cliente || '',
-                pedido.direccion_entrega || '',
-                item ? item.nombre_producto : '',
-                item ? Number(item.cantidad) : '',
-                item ? Number(item.precio_unitario) : '',
-                item ? Number(item.subtotal) : '',
-                pedido.estado || 'pendiente',
-                Number(pedido.total)
-            ]);
-        }
-    }
-    const csv = `\uFEFF${filas.map(fila => fila.map(valor => escaparCsv(valor)).join(',')).join('\r\n')}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `reporte-ventas-${reporteVentas.inicio}-${reporteVentas.fin}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function escaparCsv(value) {
-    let text = String(value ?? '');
-    if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
-    return `"${text.replace(/"/g, '""')}"`;
-}
-
 function formatearFechaReporte(value) {
     const fecha = new Date(value);
     return Number.isNaN(fecha.getTime())
         ? 'Fecha no disponible'
         : fecha.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function formatearFechaCortaReporte(value) {
+    const partes = String(value || '').split('-');
+    return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(value || '—');
 }
 
 function abrirModalProducto(product = null) {
